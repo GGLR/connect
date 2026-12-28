@@ -40,10 +40,11 @@ def _get_session_factory():
     return _session_factory
 
 
-async def get_db() -> AsyncGenerator[AsyncSession, None]:
+async def get_db() -> AsyncGenerator[AsyncSession | None, None]:
     factory = _get_session_factory()
     if factory is None:
-        raise RuntimeError("DATABASE_URL is not configured")
+        yield None
+        return
     async with factory() as session:
         yield session
 
