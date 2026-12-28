@@ -1,6 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
-import jwt
+from jose import jwt
+from jose.exceptions import JWTError
 from passlib.context import CryptContext
 
 from app.core.config import settings
@@ -39,5 +40,5 @@ def decode_token(token: str) -> dict | None:
         return jwt.decode(
             token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM]
         )
-    except jwt.PyJWTError:
+    except JWTError:
         return None
