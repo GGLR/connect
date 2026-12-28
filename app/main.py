@@ -19,6 +19,11 @@ async def startup() -> None:
     await init_db()
 
 
+@app.get("/")
+async def root():
+    return {"app": "MERU Connect", "status": "running", "health": "/health"}
+
+
 @app.get("/health")
 async def health():
     return {"status": "ok"}
