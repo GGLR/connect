@@ -1,0 +1,12 @@
+[project]
+name = "meru-connect"
+version = "0.1.0"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+lint.select = ["E", "F", "I", "N", "UP"]
+lint.ignore = ["E501"]
+
+[tool.ruff.isort]
+known-first-party = ["app"]

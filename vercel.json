@@ -1,0 +1,26 @@
+{
+  "version": 2,
+  "builds": [
+    {
+      "src": "app/main.py",
+      "use": "@vercel/python"
+    }
+  ],
+  "routes": [
+    {
+      "src": "/static/(.*)",
+      "dest": "/static/$1"
+    },
+    {
+      "src": "/(.*)",
+      "dest": "app/main.py"
+    }
+  ],
+  "env": {
+    "DATABASE_URL": "@meru_db_url",
+    "DATABASE_URL_DIRECT": "@meru_db_url_direct",
+    "SECRET_KEY": "@meru_secret_key",
+    "TURNSTILE_SECRET_KEY": "@meru_turnstile_secret",
+    "VERCEL_BLOB_READ_WRITE_TOKEN": "@meru_blob_token"
+  }
+}
