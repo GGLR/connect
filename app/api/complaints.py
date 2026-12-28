@@ -1,13 +1,13 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_db, get_current_user, require_role
+from app.api.deps import get_current_user, get_db, require_role
 from app.core.rate_limit import check_rate_limit
-from app.models.complaint import Complaint, ComplaintCategory, ComplaintUpdate
+from app.models.complaint import Complaint
 from app.models.user import User
 from app.schemas.complaint import (
     ComplaintCreate,
@@ -105,6 +105,6 @@ async def update_status(
         raise HTTPException(status_code=404, detail="Complaint not found")
     complaint.status = status_in
     if status_in == "closed":
-        complaint.closed_at = datetime.now(timezone.utc)
+        complaint.closed_at = datetime.now(UTC)
     await db.commit()
     return {"reference_number": reference_number, "status": complaint.status}

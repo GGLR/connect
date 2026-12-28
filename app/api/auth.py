@@ -3,10 +3,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db
 from app.core.security import (
-    authenticate_user_stub,
     create_access_token,
     create_refresh_token,
-    decode_token,
     hash_password,
     verify_password,
 )

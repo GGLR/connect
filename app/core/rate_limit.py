@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,7 +9,7 @@ from app.models.rate_limit import RateLimit
 async def check_rate_limit(
     db: AsyncSession, key: str, limit: int, window_seconds: int
 ) -> bool:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     window_start = now - timedelta(seconds=window_seconds)
     result = await db.execute(
         select(RateLimit).where(

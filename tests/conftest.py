@@ -6,7 +6,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
 
 from app.db.base import Base
-from app.db.session import AsyncSessionLocal as AppAsyncSessionLocal
 from app.main import app
 
 os.environ.setdefault("APP_ENV", "test")

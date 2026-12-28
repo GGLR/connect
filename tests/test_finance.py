@@ -1,6 +1,6 @@
 from sqlalchemy import select
 
-from app.models.welfare import IncomeExpense, Budget
+from app.models.welfare import Budget, IncomeExpense
 
 
 def test_finance_totals(db):

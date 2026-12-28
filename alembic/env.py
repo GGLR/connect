@@ -1,21 +1,20 @@
 import asyncio
 from logging.config import fileConfig
 
-from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
-from app.core.config import settings
-from app.db.base import Base
-
-import app.models.user  # noqa: F401
 import app.models.auth  # noqa: F401
-import app.models.rate_limit  # noqa: F401
 import app.models.complaint  # noqa: F401
+import app.models.csr  # noqa: F401
+import app.models.rate_limit  # noqa: F401
+import app.models.user  # noqa: F401
 import app.models.volunteer  # noqa: F401
 import app.models.welfare  # noqa: F401
-import app.models.csr  # noqa: F401
+from alembic import context
+from app.core.config import settings
+from app.db.base import Base
 
 config = None  # set by Alembic
 
@@ -54,7 +53,6 @@ def do_run_migrations(connection: Connection) -> None:
 
 
 async def run_async_migrations() -> None:
-    from alembic import context
 
     configuration = config.get_section(config.config_ini_section, {})
     configuration["sqlalchemy.url"] = get_url()
