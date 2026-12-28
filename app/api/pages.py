@@ -161,3 +161,62 @@ async def complaint_status(
             "ref_submitted": ref_submitted,
         },
     )
+
+
+# Dummy activity posts per month for the Aktiviti page
+_ACTIVITY_DESCRIPTIONS = [
+    "Bersihkan longkang di Taman Meru Indah",
+    "Potong pokok di taman rekreasi Meru",
+    "Baiki paip bawah jalan bocor di Jalan Meru",
+    "Aduan ke KDEB masalah logistik",
+    "Baiki padang di lapangan komuniti",
+    "Bersihkan longkang di Taman Meru Murni",
+    "Potong pokok di tepi jalanraya",
+    "Baiki paip bocor di taman perumahan",
+    "Aduan ke KDEB bekalan air",
+    "Baiki padang dan peralatan taman",
+]
+
+_months_ms = {
+    1: "Januari", 2: "Februari", 3: "Mac", 4: "April",
+    5: "Mei", 6: "Jun", 7: "Julai", 8: "Ogos",
+    9: "September", 10: "Oktober", 11: "November", 12: "Disember",
+}
+
+
+def _dummy_activities() -> dict[str, list[dict]]:
+    activities: dict[str, list[dict]] = {}
+    for year in (2027, 2028, 2029):
+        for month in range(1, 13):
+            key = f"{_months_ms[month]} {year}"
+            posts: list[dict] = []
+            for i in range(10):
+                desc = _ACTIVITY_DESCRIPTIONS[i % len(_ACTIVITY_DESCRIPTIONS)]
+                posts.append(
+                    {
+                        "id": f"{year}-{month:02d}-{i+1:02d}",
+                        "month": key,
+                        "title": desc,
+                        "status": "Selesai" if i % 3 != 0 else "Diproses",
+                        "area": [
+                            "Taman Meru Indah",
+                            "Taman Meru Murni",
+                            "Meru Raya",
+                            "Bandar Meru",
+                        ][i % 4],
+                        "date": f"{i+1:02d}/{month:02d}/{year}",
+                    }
+                )
+            activities[key] = posts
+    return activities
+
+
+_memory_activities = _dummy_activities()
+
+
+@router.get("/aktiviti", response_class=HTMLResponse)
+async def aktiviti(request: Request):
+    return templates.TemplateResponse(
+        "aktiviti.html",
+        {"request": request, "activities": _memory_activities},
+    )

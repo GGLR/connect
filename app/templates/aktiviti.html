@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+
+{% block title %}Aktiviti &mdash; MERU Connect{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto">
+  <h2 class="font-bold text-xl text-gray-900 mb-6">Aktiviti Komuniti</h2>
+
+  <div class="space-y-8">
+    {% for month, posts in activities.items() %}
+    <div class="bg-white rounded-lg shadow-sm border overflow-hidden">
+      <div class="bg-indigo-50 px-4 py-3 border-b">
+        <h3 class="font-semibold text-indigo-800">{{ month }}</h3>
+      </div>
+      <div class="divide-y">
+        {% for post in posts %}
+        <div class="px-4 py-3 flex justify-between items-start hover:bg-gray-50 transition-colors">
+          <div>
+            <p class="font-medium text-gray-900">{{ post.title }}</div>
+            <div class="flex items-center gap-4 mt-1 text-xs text-gray-500">
+              <span>{{ post.area }}</span>
+              <span>{{ post.date }}</span>
+            </div>
+          </div>
+          <span class="px-2 py-1 rounded text-xs font-medium {% if post.status == 'Selesai' %}bg-green-100 text-green-700{% else %}bg-amber-100 text-amber-700{% endif %}">
+            {{ post.status }}
+          </span>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
