@@ -4,25 +4,25 @@
 
 {% block content %}
 <div class="max-w-6xl mx-auto">
-  <h2 class="font-bold text-xl text-gray-900 mb-6">Aktiviti Komuniti &mdash; Dasbor</h2>
+  <h2 class="font-bold text-xl text-slate-900 mb-6">Aktiviti Komuniti &mdash; Dashboard</h2>
 
   <!-- Dashboard cards -->
   <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
     <div class="bg-white p-5 rounded-lg shadow-sm border border-gray-100">
       <p class="text-xs text-gray-500 uppercase mb-1">Programme</p>
-      <p class="text-2xl font-bold text-indigo-700">{{ dashboard.programmes }}</p>
+      <p class="text-2xl font-bold text-slate-800">{{ dashboard.programmes }}</p>
     </div>
     <div class="bg-white p-5 rounded-lg shadow-sm border border-gray-100">
       <p class="text-xs text-gray-500 uppercase mb-1">Sukarelawan Aktif</p>
-      <p class="text-2xl font-bold text-indigo-700">{{ dashboard.active_volunteers }}</p>
+      <p class="text-2xl font-bold text-slate-800">{{ dashboard.active_volunteers }}</p>
     </div>
     <div class="bg-white p-5 rounded-lg shadow-sm border border-gray-100">
       <p class="text-xs text-gray-500 uppercase mb-1">Aduan Dibantu</p>
-      <p class="text-2xl font-bold text-indigo-700">{{ dashboard.complaints_assisted }}</p>
+      <p class="text-2xl font-bold text-slate-800">{{ dashboard.complaints_assisted }}</p>
     </div>
     <div class="bg-white p-5 rounded-lg shadow-sm border border-gray-100">
       <p class="text-xs text-gray-500 uppercase mb-1">Resolusi Aduan</p>
-      <p class="text-2xl font-bold text-indigo-700">{{ dashboard.complaint_resolution_pct }}%</p>
+      <p class="text-2xl font-bold text-slate-800">{{ dashboard.complaint_resolution_pct }}%</p>
     </div>
   </div>
 
@@ -36,8 +36,8 @@
   <div class="space-y-6">
     {% for month, posts in activities.items() %}
     <div class="bg-white rounded-lg shadow-sm border overflow-hidden">
-      <div class="bg-indigo-50 px-4 py-3 border-b">
-        <h3 class="font-semibold text-indigo-800">{{ month }}</h3>
+      <div class="bg-slate-50 px-4 py-3 border-b border-slate-200">
+        <h3 class="font-semibold text-slate-800">{{ month }}</h3>
       </div>
       <div class="divide-y">
         {% for post in posts %}
@@ -71,12 +71,12 @@
         {
           label: 'Selesai',
           data: {{ chart.completed | tojson }},
-          backgroundColor: '#10b981',
+          backgroundColor: '#3b82f6',
         },
         {
           label: 'Diproses',
           data: {{ chart.pending | tojson }},
-          backgroundColor: '#f59e0b',
+          backgroundColor: '#64748b',
         },
       ],
     },
