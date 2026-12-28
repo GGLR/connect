@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+
+{% block title %}MERU Connect &mdash; Laman Utama{% endblock %}
+
+{% block content %}
+<div class="text-center py-12">
+  <h1 class="text-3xl font-bold text-gray-900 mb-4">MERU Connect</h1>
+  <p class="text-gray-600 mb-8 max-w-2xl mx-auto text-lg">
+    Sistem pengaduan awam untuk Taman Meru Indah dan Meru, Klang. Laporkan masalah seperti saliran, lampu jalan, lubang jalan, banjir dan lain-lain.
+  </p>
+  <div class="flex flex-col sm:flex-row gap-4 justify-center">
+    <a href="/aduan/baru" class="px-6 py-3 bg-indigo-600 text-white font-semibold rounded-lg hover:bg-indigo-700 text-lg">
+      Aduan Baru
+    </a>
+    <a href="/aduan/status" class="px-6 py-3 bg-white border border-gray-300 text-gray-700 font-semibold rounded-lg hover:bg-gray-50 text-lg">
+      Semak Status Aduan
+    </a>
+  </div>
+</div>
+
+<div class="grid md:grid-cols-3 gap-6 mt-12">
+  <div class="bg-white p-6 rounded-lg shadow-sm border">
+    <h3 class="font-bold text-indigo-700 mb-2">1. Hantar Aduan</h3>
+    <p class="text-sm text-gray-600">Isi borang aduan tanpa perlu log masuk. Sertakan lokasi dan keterangan.</p>
+  </div>
+  <div class="bg-white p-6 rounded-lg shadow-sm border">
+    <h3 class="font-bold text-indigo-700 mb-2">2. Dapat Nombor Rujukan</h3>
+    <p class="text-sm text-gray-600">Setelah hantar, anda akan dapat nombor rujukan untuk semak status.</p>
+  </div>
+  <div class="bg-white p-6 rounded-lg shadow-sm border">
+    <h3 class="font-bold text-indigo-700 mb-2">3. Semak Status</h3>
+    <p class="text-sm text-gray-600">Gunakan nombor rujukan dan nombor telefon untuk semak kemas kini status.</p>
+  </div>
+</div>
+{% endblock %}

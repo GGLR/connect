@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+
+{% block title %}Aduan Dihantar &mdash; MERU Connect{% endblock %}
+
+{% block content %}
+<div class="max-w-xl mx-auto text-center">
+  <div class="bg-white p-8 rounded-lg shadow-sm border">
+    <div class="text-green-600 text-4xl mb-4">&#10004;</div>
+    <h2 class="font-bold text-xl text-gray-900 mb-2">Aduan Berhasil Dihantar</h2>
+    <p class="text-gray-600 mb-6">Terima kasih. Aduan anda telah direkodkan.</p>
+
+    <div class="bg-indigo-50 p-4 rounded-lg mb-6 border border-indigo-100">
+      <p class="text-sm text-gray-600 mb-2">Nombor Rujukan Aduan</p>
+      <p class="font-mono font-bold text-2xl text-indigo-700">{{ reference_number }}</p>
+      <p class="text-xs text-gray-500 mt-2">Simpan nombor ini untuk semak status nanti.</p>
+    </div>
+
+    <div class="flex gap-3 justify-center">
+      <a href="/aduan/status?ref={{ reference_number }}" class="px-5 py-2 bg-white border border-gray-300 text-gray-700 font-medium rounded-lg hover:bg-gray-50">
+        Semak Status Sekarang
+      </a>
+      <a href="/" class="px-5 py-2 bg-indigo-600 text-white font-medium rounded-lg hover:bg-indigo-700">
+        Kembali ke Laman Utama
+      </a>
+    </div>
+  </div>
+</div>
+{% endblock %}
