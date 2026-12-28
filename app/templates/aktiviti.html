@@ -4,9 +4,36 @@
 
 {% block content %}
 <div class="max-w-6xl mx-auto">
-  <h2 class="font-bold text-xl text-gray-900 mb-6">Aktiviti Komuniti</h2>
+  <h2 class="font-bold text-xl text-gray-900 mb-6">Aktiviti Komuniti &mdash; Dasbor</h2>
 
-  <div class="space-y-8">
+  <!-- Dashboard cards -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+    <div class="bg-white p-5 rounded-lg shadow-sm border border-gray-100">
+      <p class="text-xs text-gray-500 uppercase mb-1">Programme</p>
+      <p class="text-2xl font-bold text-indigo-700">{{ dashboard.programmes }}</p>
+    </div>
+    <div class="bg-white p-5 rounded-lg shadow-sm border border-gray-100">
+      <p class="text-xs text-gray-500 uppercase mb-1">Sukarelawan Aktif</p>
+      <p class="text-2xl font-bold text-indigo-700">{{ dashboard.active_volunteers }}</p>
+    </div>
+    <div class="bg-white p-5 rounded-lg shadow-sm border border-gray-100">
+      <p class="text-xs text-gray-500 uppercase mb-1">Aduan Dibantu</p>
+      <p class="text-2xl font-bold text-indigo-700">{{ dashboard.complaints_assisted }}</p>
+    </div>
+    <div class="bg-white p-5 rounded-lg shadow-sm border border-gray-100">
+      <p class="text-xs text-gray-500 uppercase mb-1">Resolusi Aduan</p>
+      <p class="text-2xl font-bold text-indigo-700">{{ dashboard.complaint_resolution_pct }}%</p>
+    </div>
+  </div>
+
+  <!-- Chart -->
+  <div class="bg-white p-5 rounded-lg shadow-sm border border-gray-100 mb-8">
+    <h3 class="font-semibold text-gray-900 mb-4">Kemajuan Aktiviti Bulanan</h3>
+    <canvas id="aktivitiChart" class="max-h-64"></canvas>
+  </div>
+
+  <!-- Activity posts per month -->
+  <div class="space-y-6">
     {% for month, posts in activities.items() %}
     <div class="bg-white rounded-lg shadow-sm border overflow-hidden">
       <div class="bg-indigo-50 px-4 py-3 border-b">
@@ -32,4 +59,46 @@
     {% endfor %}
   </div>
 </div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+  const ctx = document.getElementById('aktivitiChart').getContext('2d');
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: {{ chart.labels | tojson }},
+      datasets: [
+        {
+          label: 'Selesai',
+          data: {{ chart.completed | tojson }},
+          backgroundColor: '#10b981',
+        },
+        {
+          label: 'Diproses',
+          data: {{ chart.pending | tojson }},
+          backgroundColor: '#f59e0b',
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        title: {
+          display: true,
+          text: 'Kemajuan Aktiviti Mengikut Bulan',
+        },
+        legend: { position: 'bottom' },
+      },
+      scales: {
+        x: {
+          ticks: { maxRotation: 90, minRotation: 90, autoSkip: true, maxTicksLimit: 12 },
+        },
+        y: {
+          beginAtZero: true,
+          title: { display: true, text: 'Bilangan Aktiviti' },
+        },
+      },
+    },
+  });
+</script>
 {% endblock %}

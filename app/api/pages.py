@@ -214,9 +214,47 @@ def _dummy_activities() -> dict[str, list[dict]]:
 _memory_activities = _dummy_activities()
 
 
+# Dashboard KPI snapshot (real values when DB configured; dummy otherwise)
+_DASHBOARD = {
+    "programmes": 48,
+    "active_volunteers": 50,
+    "complaints_assisted": 200,
+    "complaint_resolution_pct": 60,
+    "satisfaction_pct": 75,
+    "partner_orgs": 10,
+    "businesses": 30,
+    "csr_rm": 15000,
+    "financial_reports": 12,
+}
+
+
+def _monthly_progress() -> list[dict]:
+    labels = []
+    completed = []
+    pending = []
+    for year in (2027, 2028, 2029):
+        for month in range(1, 13):
+            key = f"{_months_ms[month]} {year}"
+            posts = _memory_activities.get(key, [])
+            done = sum(1 for p in posts if p["status"] == "Selesai")
+            labels.append(key)
+            completed.append(done)
+            pending.append(len(posts) - done)
+    return {"labels": labels, "completed": completed, "pending": pending}
+
+
+_memory_dashboard = _DASHBOARD
+_memory_chart = _monthly_progress()
+
+
 @router.get("/aktiviti", response_class=HTMLResponse)
 async def aktiviti(request: Request):
     return templates.TemplateResponse(
         "aktiviti.html",
-        {"request": request, "activities": _memory_activities},
+        {
+            "request": request,
+            "activities": _memory_activities,
+            "dashboard": _memory_dashboard,
+            "chart": _memory_chart,
+        },
     )
