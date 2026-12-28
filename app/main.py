@@ -1,3 +1,4 @@
+from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
@@ -9,7 +10,8 @@ app.include_router(pages.router)
 app.include_router(auth.router)
 app.include_router(complaints.router)
 
-app.mount("/static", StaticFiles(directory="app/static"), name="static")
+_static_dir = Path(__file__).resolve().parent / "static"
+app.mount("/static", StaticFiles(directory=str(_static_dir)), name="static")
 
 
 @app.get("/health")
