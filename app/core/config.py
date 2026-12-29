@@ -6,6 +6,8 @@ from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
+    MERU_RUNTIME_URL: str = ""
+    VERCEL: str = ""
     DATABASE_URL: str = ""
     DATABASE_URL_DIRECT: str = ""
     SECRET_KEY: str = Field(default_factory=lambda: secrets.token_urlsafe(48))
@@ -15,7 +17,9 @@ class Settings(BaseSettings):
     GOOGLE_SCRIPT_URL: str = ""
     EMAIL_WEBHOOK_SECRET: str = ""
 
-    @field_validator("DATABASE_URL", "DATABASE_URL_DIRECT", "DATABASE_URL_UNPOOLED")
+    @field_validator(
+        "MERU_RUNTIME_URL", "DATABASE_URL", "DATABASE_URL_DIRECT", "DATABASE_URL_UNPOOLED"
+    )
     @classmethod
     def normalize(cls, value: str):
         if value.startswith(("postgresql://", "postgres://")):

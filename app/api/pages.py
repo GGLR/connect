@@ -1,3 +1,6 @@
+import re
+from datetime import date
+
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
@@ -7,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.session import get_db
 from app.models.complaint import Complaint, ComplaintCategory
 from app.models.portal import VolunteerRequest
+from app.services.guard import challenge, clean
 from app.services.intake import CATEGORIES, STATES, limit, normalize, save
 
 router = APIRouter()
@@ -15,7 +19,7 @@ templates = Jinja2Templates(directory="app/templates")
 
 @router.get("/", response_class=HTMLResponse)
 async def home(request: Request):
-    return templates.TemplateResponse("home.html", {"request": request})
+    return templates.TemplateResponse(request, "home.html", {"request": request})
 
 
 @router.get("/aduan/baru", response_class=HTMLResponse)
@@ -51,6 +55,7 @@ async def submit_complaint_html(
     if honeypot:
         return RedirectResponse(url="/", status_code=303)
 
+    await challenge(request)
     c = await save(
         db, request, category, location, description, name, phone, consent == "true", photo
     )
@@ -61,6 +66,7 @@ async def submit_complaint_html(
 @router.get("/aduan/terima", response_class=HTMLResponse)
 async def complaint_success(request: Request, ref: str = ""):
     return templates.TemplateResponse(
+        request,
         "complaint_success.html",
         {"request": request, "reference_number": ref},
     )
@@ -68,14 +74,19 @@ async def complaint_success(request: Request, ref: str = ""):
 
 @router.get("/aduan/status")
 async def lookup(request: Request, ref: str = ""):
-    return templates.TemplateResponse("complaint_status.html", dict(request=request, ref=ref))
+    return templates.TemplateResponse(
+        request, "complaint_status.html", dict(request=request, ref=ref)
+    )
 
 
 @router.post("/aduan/status")
 async def status(
     request: Request, ref: str = Form(...), phone: str = Form(...), db=Depends(get_db)
 ):
-    await limit(db, request, "status", 25)
+    await limit(db, request, "status", 20)
+    await challenge(request)
+    if not clean(ref, 64) or not clean(phone, 32):
+        raise HTTPException(422, "Semak rujukan dan telefon.")
     c = await db.scalar(
         select(Complaint).where(
             Complaint.reference_number == ref.strip().upper(), Complaint.phone == normalize(phone)
@@ -87,13 +98,15 @@ async def status(
         else None
     )
     return templates.TemplateResponse(
-        "complaint_status.html", dict(request=request, ref=ref, complaint=item, ref_submitted=True)
+        request,
+        "complaint_status.html",
+        dict(request=request, ref=ref, complaint=item, ref_submitted=True),
     )
 
 
 @router.get("/sukarelawan/permohonan", response_class=HTMLResponse)
 async def volunteer_form(request: Request):
-    return templates.TemplateResponse("volunteer_form.html", {"request": request})
+    return templates.TemplateResponse(request, "volunteer_form.html", {"request": request})
 
 
 @router.post("/sukarelawan/permohonan")
@@ -113,7 +126,23 @@ async def submit_volunteer_html(
     if honeypot:
         return RedirectResponse(url="/", status_code=303)
 
-    await limit(db, request, "volunteer", 8, 3600)
+    await limit(db, request, "volunteer", 5, 3600)
+    await challenge(request)
+    phone = normalize(phone)
+    try:
+        activity_date = date.fromisoformat(activity_date).isoformat()
+        if not 1 <= int(volunteers_needed) <= 50 or not re.fullmatch(
+            "[0-9]{1,2}", volunteers_needed
+        ):
+            raise ValueError
+    except ValueError:
+        raise HTTPException(422, "Semak tarikh dan bilangan sukarelawan.")
+    if (
+        activity_type not in ("gotong_royong", "bersih_kawasan", "baiki_kemudahan", "lain_lain")
+        or not re.fullmatch(r"[+]?[0-9]{8,15}", phone)
+        or not all(clean(v, n) for v, n in [(name, 150), (location, 255), (description, 5000)])
+    ):
+        raise HTTPException(422, "Semak butiran permohonan.")
     if consent != "true":
         raise HTTPException(422, "Persetujuan diperlukan.")
     db.add(

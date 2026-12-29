@@ -54,6 +54,8 @@ def test_portal(tmp_path, monkeypatch):
     monkeypatch.setattr(httpx.AsyncClient, "post", send)
     with TestClient(app, base_url=url, follow_redirects=False) as c:
         c.portal.call(init)
+        c.get("/admin/login")
+        headers["X-CSRF-Token"] = c.cookies["__Host-csrf"]
         assert c.get("/admin/dashboard").status_code == 303
         assert "Saliran" in c.get("/aduan/baru").text
         assert c.get("/admin/login").status_code == 200
@@ -100,6 +102,10 @@ def test_portal(tmp_path, monkeypatch):
         assert c.get("/admin/aduan/1/pdf?ringkas=true").status_code == 303
         assert c.post("/admin/login", data=account, headers=headers).status_code == 303
         assert ref in c.get("/admin/dashboard").text
+        assert c.post("/admin/logout", headers={"origin": url}).status_code == 403
+        assert "Pusat Keselamatan" in c.get("/admin/security").text
+        assert c.get("/admin/security").headers["Content-Security-Policy"]
+        assert c.get("/admin/dashboard", params={"q": "x" * 101}).status_code == 422
         assert "Cuba hantar semula" in c.get("/admin/dashboard").text
         assert "Gagal" in c.get("/admin/aduan/1").text
         assert c.get("/admin/aduan/1/foto").status_code == 200

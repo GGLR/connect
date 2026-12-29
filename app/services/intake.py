@@ -1,4 +1,5 @@
 import hashlib
+import hmac
 import io
 import re
 import secrets
@@ -8,11 +9,13 @@ import httpx
 from fastapi import HTTPException
 from PIL import Image, ImageOps
 from sqlalchemy import and_, or_, select, update
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
 from app.core.rate_limit import check_rate_limit
 from app.models.complaint import Complaint, ComplaintCategory
 from app.models.portal import Alert, Photo
+from app.services.guard import alert_admin, audit, clean, record
 
 CATEGORIES = dict(
     drainage="Saliran",
@@ -39,8 +42,20 @@ async def limit(db, request, action, count, window=600):
     if db is None:
         raise HTTPException(503, "Pangkalan data belum tersedia.")
     ip = request.client.host if request.client else "unknown"
-    key = hashlib.sha256(f"{action}:{ip}".encode()).hexdigest()
+    if settings.VERCEL:
+        ip = request.headers.get("x-vercel-forwarded-for", ip).split(",")[0].strip()
+    key = hmac.digest(
+        (settings.EMAIL_WEBHOOK_SECRET or settings.DATABASE_URL or settings.SECRET_KEY).encode(),
+        f"{action}:{ip}".encode(),
+        "sha256",
+    ).hex()
     if not await check_rate_limit(db, key, count, window):
+        if await check_rate_limit(
+            db, hashlib.sha256(("block:" + key).encode()).hexdigest(), 1, window
+        ):
+            await audit(db, "Disekat · " + action)
+            if action == "login":
+                await alert_admin(db, "blocked")
         raise HTTPException(429, "Terlalu banyak percubaan. Cuba lagi kemudian.")
 
 
@@ -49,14 +64,15 @@ def compress(data):
         raise HTTPException(413, "Saiz foto melebihi 4 MB.")
     try:
         with Image.open(io.BytesIO(data), formats=["JPEG", "PNG", "WEBP"]) as im:
-            if im.width * im.height > 20000000:
+            if getattr(im, "is_animated", False) or im.width * im.height > 20000000:
                 raise ValueError()
             im.thumbnail((1400, 1400))
             rgb = ImageOps.exif_transpose(im).convert("RGB")
+            rgb.info.clear()
             target = io.BytesIO()
             rgb.save(target, "JPEG", quality=78)
             return target.getvalue()
-    except (OSError, ValueError, Image.DecompressionBombError) as exc:
+    except (OSError, SyntaxError, OverflowError, ValueError, Image.DecompressionBombError) as exc:
         raise HTTPException(
             422, "Foto tidak sah. Gunakan JPEG, PNG atau WebP sehingga 20 MP."
         ) from exc
@@ -120,17 +136,28 @@ async def notify(db, cid):
         await db.rollback()
 
 
+async def checked_photo(db, data):
+    try:
+        return await run_in_threadpool(compress, data)
+    except HTTPException:
+        await audit(db, "Foto ditolak")
+        raise
+
+
 async def save(db, request, category, location, description, name, phone, consent, photo=None):
-    await limit(db, request, "submit", 10, 3600)
+    await limit(db, request, "submit", 5, 3600)
     phone = normalize(phone)
     if (
         not consent
         or not re.fullmatch(r"[+]?[0-9]{8,15}", phone)
-        or not all(
-            0 < len(s.strip()) <= n for s, n in [(name, 255), (description, 5000), (location, 255)]
-        )
+        or not all(clean(s, n) for s, n in [(name, 150), (description, 5000), (location, 255)])
     ):
         raise HTTPException(422, "Semak nama, telefon, lokasi, keterangan dan persetujuan.")
+    if isinstance(category, str) and category not in CATEGORIES:
+        raise HTTPException(422, "Kategori tidak sah.")
+    image = (
+        await checked_photo(db, await photo.read(4_000_001)) if photo and photo.filename else None
+    )
     field = ComplaintCategory.id if isinstance(category, int) else ComplaintCategory.name
     cat = await db.scalar(
         select(ComplaintCategory).where(field == category, ComplaintCategory.is_active.is_(True))
@@ -149,8 +176,9 @@ async def save(db, request, category, location, description, name, phone, consen
     )
     db.add(c)
     await db.flush()
-    if photo and photo.filename:
-        db.add(Photo(complaint_id=c.id, data=compress(await photo.read(4_000_001))))
+    if image:
+        db.add(Photo(complaint_id=c.id, data=image))
+        record(db, "Foto aduan", None, c.id)
     db.add(Alert(complaint_id=c.id))
     await db.commit()
     db.expunge(c)

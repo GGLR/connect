@@ -11,6 +11,7 @@ class AdminSession(Base):
     digest: Mapped[str] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     expires: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_seen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Alert(Base):
@@ -41,3 +42,20 @@ class VolunteerRequest(Base):
     description: Mapped[str]
     consent: Mapped[bool]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SecurityEvent(Base):
+    __tablename__ = "security_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    action: Mapped[str]
+    actor: Mapped[int | None]
+    subject: Mapped[int | None]
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+
+
+class SecurityPreference(Base):
+    __tablename__ = "security_preferences"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    alerts: Mapped[bool]

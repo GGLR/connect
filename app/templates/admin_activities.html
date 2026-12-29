@@ -21,7 +21,7 @@
 {% else %}
 <a href="/admin/aktiviti">← Senarai aktiviti</a>
 <h1>{{ 'Sunting aktiviti' if event else 'Aktiviti baharu' }}</h1>
-<form method="post" enctype="multipart/form-data" id="posting">
+<form method="post" enctype="multipart/form-data" id="posting"><input type="hidden" name="csrf" value="{{ request.state.csrf }}">
 <section><h2>Maklumat program</h2><small>Medan bertanda * wajib diisi. Semua maklumat yang diterbitkan boleh dilihat oleh orang awam.</small>
 <div class="actgrid">
 <label class="wide">Perkara *<input required name="title" maxlength="160" placeholder="Contoh: Gotong-royong membersihkan taman permainan" value="{{ event.title if event else '' }}"></label>
@@ -44,7 +44,7 @@
 <button type="submit" name="action" value="publish">{{ 'Kemas kini siaran' if event and event.published else 'Terbitkan kepada umum' }}</button>
 <a href="/admin/aktiviti">Batal</a></div>
 </form>
-<script>
+<script nonce="{{ request.state.nonce }}">
 const f=document.getElementById('posting'), picker=f.elements.photos, box=document.getElementById('preview');
 function check(){
  const files=Array.from(picker.files),count=f.querySelectorAll('[name=remove]:not(:checked)').length;

@@ -25,14 +25,14 @@
 <p role="status" id="report-message"></p>
 <div class="flex"><button type="button" id="report-send" disabled>Kongsi PDF</button><button type="button" id="report-cancel">Batal</button></div>
 </dialog>
-<script>
+<script nonce="{{ request.state.nonce }}">
 (()=>{
  const el=id=>document.getElementById('report-'+id);
  const dialog=el('dialog'), send=el('send'), message=el('message'), download=el('download');
  const ref={{ c.reference_number|tojson }};
  let current, shareable, revision=0;
- async function pdf(short){
-   const res=await fetch('/admin/aduan/{{ c.id }}/pdf'+(short?'?ringkas=true':''),{cache:'no-store'});
+ async function pdf(short,share=false){
+   const res=await fetch('/admin/aduan/{{ c.id }}/pdf'+'?ringkas='+short+'&kongsi='+share,{cache:'no-store'});
    if(res.redirected || res.status===401)throw Error('Sesi tamat. Log masuk semula untuk mendapatkan laporan.');
    if(!res.ok || !res.headers.get('content-type')?.startsWith('application/pdf'))throw Error('PDF tidak dapat dijana. Cuba lagi.');
    const blob=await res.blob();
@@ -54,7 +54,7 @@
    const id=++revision;
    current=null;send.disabled=true;message.textContent='Menyediakan PDF…';
    try{
-     const file=await pdf(dialog.querySelector(':checked').value==='short');
+     const file=await pdf(dialog.querySelector(':checked').value==='short',true);
      if(id!==revision)return;
      current=file;
      shareable=navigator.share && navigator.canShare?.({files:[file]});

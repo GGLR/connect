@@ -22,23 +22,23 @@
       </div>
       <div>
         <label class="block text-sm font-medium text-gray-700 mb-1">Lokasi</label>
-        <input type="text" name="location" placeholder="Contoh: Jalan Meru Indah 1" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" required>
+        <input type="text" name="location" maxlength="255" placeholder="Contoh: Jalan Meru Indah 1" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" required>
       </div>
     </div>
 
     <div>
       <label class="block text-sm font-medium text-gray-700 mb-1">Keterangan</label>
-      <textarea name="description" rows="4" placeholder="Terangkan masalah anda" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" required></textarea>
+      <textarea name="description" maxlength="5000" rows="4" placeholder="Terangkan masalah anda" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" required></textarea>
     </div>
 
     <div class="grid md:grid-cols-2 gap-4">
       <div>
         <label class="block text-sm font-medium text-gray-700 mb-1">Nama</label>
-        <input type="text" name="name" placeholder="Nama anda" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" required>
+        <input type="text" name="name" maxlength="150" placeholder="Nama anda" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" required>
       </div>
       <div>
         <label class="block text-sm font-medium text-gray-700 mb-1">Nombor Telefon</label>
-        <input type="tel" name="phone" placeholder="0123456789" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" required>
+        <input type="tel" name="phone" maxlength="32" placeholder="0123456789" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" required>
       </div>
     </div>
 
@@ -55,7 +55,8 @@
       <p class="text-xs text-gray-500 mt-1">JPEG, PNG atau WebP sehingga 4 MB dan 20 MP.</p>
     </div>
 
-    <button type="submit" class="w-full py-3 bg-slate-800 text-white font-semibold rounded-lg hover:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-500">
+    {% include "challenge.html" %}
+<button type="submit" class="w-full py-3 bg-slate-800 text-white font-semibold rounded-lg hover:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-500">
       Hantar Aduan
     </button>
   </form>

@@ -1,3 +1,4 @@
+import asyncio
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from secrets import compare_digest, token_urlsafe
@@ -14,9 +15,17 @@ from app.core.config import settings
 from app.core.security import hash_password, verify_password
 from app.db.session import get_db
 from app.models.complaint import Complaint, ComplaintCategory, ComplaintUpdate
-from app.models.portal import AdminSession, Alert, Photo, VolunteerRequest
+from app.models.portal import (
+    AdminSession,
+    Alert,
+    Photo,
+    SecurityEvent,
+    SecurityPreference,
+    VolunteerRequest,
+)
 from app.models.user import User
 from app.services.complaint_report import render
+from app.services.guard import alert_admin, audit, challenge, clean
 from app.services.intake import CATEGORIES, STATES, limit, notify
 
 router = APIRouter(prefix="/admin")
@@ -43,9 +52,16 @@ def view(request, **values):
     )
 
 
-def origin(request: Request):
+async def origin(request: Request):
     if request.headers.get("origin") != "https://" + request.headers["host"]:
         raise HTTPException(403, "Permintaan tidak sah.")
+
+    form = await request.form(max_files=6, max_fields=24)
+    token = request.headers.get("x-csrf-token") or form.get("csrf", "")
+    if not isinstance(token, str) or not compare_digest(
+        token.encode(), request.state.csrf.encode()
+    ):
+        raise HTTPException(403, "Muat semula halaman sebelum menghantar.")
 
 
 def digest(value):
@@ -61,11 +77,17 @@ async def admin(request: Request, db=Depends(get_db)):
             .where(
                 AdminSession.digest == digest(token),
                 AdminSession.expires > func.now(),
+                AdminSession.last_seen > datetime.now(UTC) - timedelta(minutes=15),
                 User.role == "admin",
                 User.is_active.is_(True),
             )
         )
         if user:
+            session = await db.get(AdminSession, digest(token))
+            if not session:
+                raise HTTPException(303, headers={"Location": "/admin/login"})
+            session.last_seen = datetime.now(UTC)
+            await db.commit()
             return user
     raise HTTPException(303, headers={"Location": "/admin/login"})
 
@@ -82,24 +104,43 @@ async def signin(
     password: str = Form(..., max_length=256),
     db=Depends(get_db),
 ):
-    await limit(db, request, "login", 8, 900)
+    await limit(db, request, "login", 5, 900)
+    await challenge(request)
+    if not clean(email, 254):
+        raise HTTPException(422)
     user = await db.scalar(
         select(User).where(
             User.email == email.strip().lower(), User.role == "admin", User.is_active.is_(True)
         )
     )
     if not user or not await run_in_threadpool(verify_password, password, user.password_hash):
+        if not user:
+            await run_in_threadpool(hash_password, password)
+        failures = await db.scalar(
+            select(func.count())
+            .select_from(SecurityEvent)
+            .where(
+                SecurityEvent.action == "Log masuk gagal",
+                SecurityEvent.created_at > datetime.now(UTC) - timedelta(minutes=15),
+            )
+        )
+        await audit(db, "Log masuk gagal")
+        await asyncio.sleep(min(2, 0.25 * (1 + failures)))
         return view(request, error="E-mel atau kata laluan tidak sah.")
     token = token_urlsafe(40)
     await db.execute(delete(AdminSession).where(AdminSession.expires <= func.now()))
     db.add(
         AdminSession(
-            user_id=user.id, digest=digest(token), expires=datetime.now(UTC) + timedelta(minutes=30)
+            user_id=user.id,
+            digest=digest(token),
+            last_seen=datetime.now(UTC),
+            expires=datetime.now(UTC) + timedelta(hours=8),
         )
     )
-    await db.commit()
+    await audit(db, "Log masuk", user.id)
+    await alert_admin(db, "login")
     res = RedirectResponse("/admin/dashboard", 303)
-    res.set_cookie(COOKIE, token, secure=True, httponly=True, samesite="lax", max_age=1800)
+    res.set_cookie(COOKIE, token, secure=True, httponly=True, samesite="lax", max_age=28800)
     return res
 
 
@@ -108,7 +149,7 @@ async def logout(request: Request, user=Depends(admin), db=Depends(get_db)):
     await db.execute(
         delete(AdminSession).where(AdminSession.digest == digest(request.cookies[COOKIE]))
     )
-    await db.commit()
+    await audit(db, "Log keluar", user.id)
     res = RedirectResponse("/admin/login", 303)
     res.delete_cookie(COOKIE, secure=True, httponly=True)
     return res
@@ -124,6 +165,8 @@ async def dashboard(
     user=Depends(admin),
     db=Depends(get_db),
 ):
+    if (q and not clean(q, 100)) or (state and state not in STATES):
+        raise HTTPException(422)
     page = max(1, min(page, 99999))
     counts = dict(
         (await db.execute(select(Complaint.status, func.count()).group_by(Complaint.status))).all()
@@ -160,6 +203,7 @@ async def volunteers(request: Request, user=Depends(admin), db=Depends(get_db)):
     items = (
         await db.scalars(select(VolunteerRequest).order_by(VolunteerRequest.id.desc()).limit(100))
     ).all()
+    await audit(db, "Lihat sukarelawan", user.id)
     return view(request, user=user, items=items)
 
 
@@ -181,12 +225,26 @@ async def case_record(db, cid):
 
 
 @router.get("/aduan/{cid}/pdf")
-async def case_pdf(cid: int, ringkas: bool = False, user=Depends(admin), db=Depends(get_db)):
+async def case_pdf(
+    request: Request,
+    cid: int,
+    kongsi: bool = False,
+    ringkas: bool = False,
+    user=Depends(admin),
+    db=Depends(get_db),
+):
+    await limit(db, request, "pdf", 30)
     c, history, alert = await case_record(db, cid)
     photo = await db.scalar(select(Photo.data).where(Photo.complaint_id == cid))
     suffix = "-Ringkas" if ringkas else ""
     filename = f"Aduan-{c.reference_number}{suffix}.pdf"
     body = await run_in_threadpool(render, c, history, alert, photo, ringkas)
+    await audit(
+        db,
+        ("Permintaan kongsi PDF" if kongsi else "Jana PDF") + (" ringkas" if ringkas else " penuh"),
+        user.id,
+        cid,
+    )
     return Response(
         body,
         media_type="application/pdf",
@@ -197,6 +255,7 @@ async def case_pdf(cid: int, ringkas: bool = False, user=Depends(admin), db=Depe
 @router.get("/aduan/{cid}")
 async def detail(cid: int, request: Request, user=Depends(admin), db=Depends(get_db)):
     c, history, alert = await case_record(db, cid)
+    await audit(db, "Lihat aduan", user.id, cid)
     return view(
         request,
         user=user,
@@ -212,6 +271,7 @@ async def image(cid: int, user=Depends(admin), db=Depends(get_db)):
     photo = await db.get(Photo, cid)
     if not photo:
         raise HTTPException(404)
+    await audit(db, "Lihat gambar", user.id, cid)
     return Response(photo.data, media_type="image/jpeg")
 
 
@@ -224,26 +284,33 @@ async def change(
     db=Depends(get_db),
 ):
     c = await db.get(Complaint, cid, with_for_update=True)
-    if not c or state not in STATES:
+    if not c or state not in STATES or (note and not clean(note, 2000)):
         raise HTTPException(422)
     if c.status != state:
         c.closed_at = datetime.now(UTC) if state in ("closed", "rejected") else None
-    desc = f"{STATES.get(c.status,c.status)} → {STATES[state]} · {note.strip()}"
+    desc = f"{STATES.get(c.status, c.status)} → {STATES[state]} · {note.strip()}"
     c.status = state
     db.add(ComplaintUpdate(complaint_id=cid, user_id=user.id, note=desc, public_update=False))
-    await db.commit()
+    await audit(db, "Kemas kini aduan", user.id, cid)
     return RedirectResponse(f"/admin/aduan/{cid}", 303)
 
 
 @router.post("/aduan/{cid}/retry", dependencies=[Depends(origin)])
-async def retry(cid: int, user=Depends(admin), db=Depends(get_db)):
+async def retry(request: Request, cid: int, user=Depends(admin), db=Depends(get_db)):
+    await limit(db, request, "retry", 10)
+    await audit(db, "Cuba semula e-mel", user.id, cid)
     await notify(db, cid)
     return RedirectResponse(f"/admin/aduan/{cid}", 303)
 
 
 @router.get("/setup")
 async def setup(request: Request, db=Depends(get_db)):
-    if not settings.ADMIN_EMAIL or len(settings.ADMIN_SETUP_KEY) < 32:
+    if (
+        settings.MERU_RUNTIME_URL
+        or settings.VERCEL
+        or not settings.ADMIN_EMAIL
+        or len(settings.ADMIN_SETUP_KEY) < 32
+    ):
         raise HTTPException(404)
     if db is None:
         raise HTTPException(503, "Pangkalan data belum tersedia.")
@@ -260,6 +327,8 @@ async def activate(
     password: str = Form(..., min_length=14, max_length=256),
     db=Depends(get_db),
 ):
+    if settings.MERU_RUNTIME_URL or settings.VERCEL:
+        raise HTTPException(404)
     await limit(db, request, "setup", 5, 900)
     if (
         not settings.ADMIN_EMAIL
@@ -279,3 +348,77 @@ async def activate(
     )
     await db.commit()
     return RedirectResponse("/admin/login", 303)
+
+
+@router.get("/security")
+async def centre(request: Request, page: int = 1, user=Depends(admin), db=Depends(get_db)):
+    now = datetime.now(UTC)
+    page = min(max(1, page), 1000)
+    sessions = await db.scalars(
+        select(AdminSession)
+        .where(
+            AdminSession.user_id == user.id,
+            AdminSession.expires > now,
+            AdminSession.last_seen > now - timedelta(minutes=15),
+        )
+        .order_by(AdminSession.last_seen.desc())
+    )
+    active = [
+        (
+            digest(row.digest)[:24],
+            row.last_seen,
+            row.expires,
+            row.digest == digest(request.cookies[COOKIE]),
+        )
+        for row in sessions
+    ]
+    events = (
+        await db.scalars(
+            select(SecurityEvent)
+            .order_by(SecurityEvent.id.desc())
+            .offset((page - 1) * 50)
+            .limit(51)
+        )
+    ).all()
+    totals = dict(
+        (
+            await db.execute(
+                select(SecurityEvent.action, func.count())
+                .where(SecurityEvent.created_at >= now - timedelta(hours=24))
+                .group_by(SecurityEvent.action)
+            )
+        ).all()
+    )
+    pref = await db.get(SecurityPreference, 1)
+    return view(
+        request,
+        user=user,
+        security=True,
+        active=active,
+        events=events[:50],
+        page=page,
+        more=len(events) > 50,
+        totals=totals,
+        blocked=sum(n for a, n in totals.items() if a.startswith("Disekat")),
+        alerts=pref and pref.alerts,
+    )
+
+
+@router.post("/security/revoke", dependencies=[Depends(origin)])
+async def revoke(sid: str = Form(..., max_length=24), user=Depends(admin), db=Depends(get_db)):
+    for row in await db.scalars(select(AdminSession).where(AdminSession.user_id == user.id)):
+        if digest(row.digest)[:24] == sid:
+            await db.delete(row)
+            await audit(db, "Tamatkan sesi", user.id)
+            await alert_admin(db, "revoked")
+            break
+    return RedirectResponse("/admin/security", 303)
+
+
+@router.post("/security/alerts", dependencies=[Depends(origin)])
+async def preferences(enabled: bool = Form(False), user=Depends(admin), db=Depends(get_db)):
+    await db.merge(SecurityPreference(id=1, alerts=enabled))
+    await audit(db, "Amaran diaktifkan" if enabled else "Amaran dimatikan", user.id)
+    if enabled:
+        await alert_admin(db, "enabled")
+    return RedirectResponse("/admin/security", 303)

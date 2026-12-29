@@ -4,12 +4,12 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 from sqlalchemy import case, extract, func, select
-from starlette.concurrency import run_in_threadpool
 
 from app.api.admin import admin, origin, templates, view
 from app.db.session import get_db
 from app.models.activity import Activity, ActivityPhoto
-from app.services.intake import compress
+from app.services.guard import clean, record
+from app.services.intake import checked_photo, limit
 
 router = APIRouter()
 TYPES = (
@@ -157,6 +157,7 @@ async def form(request: Request, aid: int = 0, user=Depends(admin), db=Depends(g
 @router.post("/admin/aktiviti/baru", dependencies=[Depends(origin)])
 @router.post("/admin/aktiviti/{aid:int}", dependencies=[Depends(origin)])
 async def save_event(request: Request, aid: int = 0, user=Depends(admin), db=Depends(get_db)):
+    await limit(db, request, "aktiviti", 30, 600)
     async with request.form(max_files=6, max_fields=24) as form:
 
         def value(key):
@@ -171,7 +172,9 @@ async def save_event(request: Request, aid: int = 0, user=Depends(admin), db=Dep
         fields = {}
         for key, size in dict(title=160, location=250, details=4000, organizer=160).items():
             fields[key] = value(key)
-            if len(fields[key]) > size or (not fields[key] and key in ("title", "location")):
+            if (fields[key] and not clean(fields[key], size)) or (
+                not fields[key] and key in ("title", "location")
+            ):
                 invalid("Semak perkara, lokasi dan panjang teks.")
         if value("category") not in TYPES or value("action") not in ("draft", "publish"):
             invalid("Semak kategori dan tindakan.")
@@ -194,7 +197,7 @@ async def save_event(request: Request, aid: int = 0, user=Depends(admin), db=Dep
             size += f.size
             if size > 4000000 or len(uploads) >= 4:
                 invalid("Maksimum empat foto dan 4 MB bagi setiap muat naik.")
-            uploads.append(ActivityPhoto(data=await run_in_threadpool(compress, await f.read())))
+            uploads.append(ActivityPhoto(data=await checked_photo(db, await f.read())))
         item = await find(db, aid, True) if aid else Activity()
         removed = set(form.getlist("remove"))
         keep = [p for p in item.photos if str(p.id) not in removed]
@@ -208,5 +211,9 @@ async def save_event(request: Request, aid: int = 0, user=Depends(admin), db=Dep
         item.editor = user.id
         item.published = value("action") == "publish"
         db.add(item)
+        await db.flush()
+        record(db, "Terbit aktiviti" if item.published else "Draf aktiviti", user.id, item.id)
+        if uploads:
+            record(db, "Foto aktiviti", user.id, item.id)
         await db.commit()
     return RedirectResponse("/admin/aktiviti", 303)

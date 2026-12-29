@@ -49,6 +49,8 @@ def test_activity_permissions_and_publication(tmp_path, monkeypatch):
     )
     with TestClient(app, base_url=url, follow_redirects=False) as c:
         c.portal.call(init)
+        c.get("/admin/login")
+        headers["X-CSRF-Token"] = c.cookies["__Host-csrf"]
         assert "Belum ada aktiviti" in c.get(public).text
         assert c.get(base).status_code == 303
         assert c.post(new, headers=headers, data=data).status_code == 303
