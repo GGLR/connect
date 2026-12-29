@@ -65,6 +65,7 @@ def test_portal(tmp_path, monkeypatch):
         assert (
             c.post("/admin/setup", data=dict(account, key=key), headers=headers).status_code == 409
         )
+        assert c.get("/admin/setup").headers["location"] == "/admin/login"
         assert c.post("/admin/login", data=account).status_code == 403
         data = dict(
             category="drainage",

@@ -222,9 +222,13 @@ async def retry(cid: int, user=Depends(admin), db=Depends(get_db)):
 
 
 @router.get("/setup")
-async def setup(request: Request):
+async def setup(request: Request, db=Depends(get_db)):
     if not settings.ADMIN_EMAIL or len(settings.ADMIN_SETUP_KEY) < 32:
         raise HTTPException(404)
+    if db is None:
+        raise HTTPException(503, "Pangkalan data belum tersedia.")
+    if await db.scalar(select(User.id).where(User.role == "admin").limit(1)):
+        return RedirectResponse("/admin/login", 303)
     return view(request, setup=True)
 
 
