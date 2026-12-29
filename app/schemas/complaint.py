@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic import BaseModel, EmailStr, Field
 
 
@@ -27,8 +29,8 @@ class ComplaintRead(BaseModel):
     consent: bool
     photo_url: str | None
     status: str
-    due_date: str | None
-    created_at: str
+    due_date: datetime | None
+    created_at: datetime
 
     model_config = {"from_attributes": True}
 
