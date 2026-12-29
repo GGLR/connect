@@ -50,7 +50,7 @@
 </article>
 {% else %}
 <div class="empty"><svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="14" fill="#fff1de"/><path d="M13 12h22v25H13zM18 19h12m-12 6h12m-12 6h7" stroke="#bd5417" fill="none" stroke-width="2"/></svg>
-<div><strong>{{ 'Pratonton sementara menunggu sambungan JKP.' if offline else 'Tiada lagi catatan.' if page>1 else 'Belum ada catatan diterbitkan.' }}</strong>
+<div><strong>{{ 'Menunggu sambungan Facebook.' if feed_state=='pending' else 'Suapan belum tersedia.' if feed_state=='error' else 'Tiada lagi catatan.' if page>1 else 'Belum ada catatan diterbitkan.' }}</strong>
 <p class="muted">Layari <a href="{{ profile }}" target="_blank" rel="noopener noreferrer">profil Facebook</a> untuk mengikuti perkembangan komuniti.</p></div></div>
 {% endfor %}
 <nav class="links">{% if page>1 %}<a href="?page={{ page-1 }}">← Lebih baharu</a>{% endif %}{% if more %}<a href="?page={{ page+1 }}">Lebih lama →</a>{% endif %}</nav>

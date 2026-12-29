@@ -9,3 +9,6 @@ CREATE TABLE public.jkp42b_posts (
 CREATE INDEX ix_jkp42b_posts_day ON public.jkp42b_posts(day DESC,id DESC);
 
 GRANT SELECT, INSERT, UPDATE ON public.jkp42b_posts TO jkp_editor;
+ALTER TABLE public.jkp42b_posts ADD COLUMN IF NOT EXISTS fb_id varchar(64) UNIQUE, ADD COLUMN IF NOT EXISTS posted_at timestamptz;
+CREATE TABLE IF NOT EXISTS public.jkp_sync (id integer PRIMARY KEY, checked timestamptz, ok boolean);
+GRANT SELECT, INSERT, UPDATE ON public.jkp_sync TO jkp_editor;

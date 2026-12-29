@@ -36,48 +36,38 @@ def test_jkp(tmp_path, monkeypatch):
     pub = "/jkp-42b"
     home = "/admin" + pub
     user = User(id=1, email="test@example.org", role="admin", password_hash="unused")
+    from app.api import jkp
+
     data = dict(
-        source="https://www.facebook.com/61585932938642/posts/123456?fbclid=test",
-        title="Bersih Meru",
-        day="2025-01-05",
-        body="Gotong-royong <script>dummy</script>",
-        action="draft",
+        facebookUrl=jkp.PROFILE_URL,
+        pageName="Halim-Redzuan",
+        postId="123456",
+        time="2026-02-21T20:00:00Z",
+        text="Gotong-royong\n<script>dummy</script>",
+        url="https://www.facebook.com/permalink.php?story_fbid=pfbid012345&id=61585932938642",
     )
+
+    async def fake(token, after):
+        return [data, data, dict(data, postId="123457", facebookUrl="other")]
+
+    monkeypatch.setenv("JKP_APIFY_TOKEN", "fake")
+    monkeypatch.setattr(jkp, "fetch_feed", fake)
     with TestClient(app, base_url=origin, follow_redirects=False) as c:
         c.portal.call(setup)
         assert c.get(home).status_code == 303
-        assert c.get(home + "/laporan.pdf?year=2025").status_code == 303
-        assert "Belum ada" in c.get(pub).text
-        assert "www.facebook.com" not in c.get("/aktiviti").headers["content-security-policy"]
-        monkeypatch.setitem(app.dependency_overrides, admin, lambda: user)
-        assert c.get(home).status_code == 200
-        assert c.post(home, data=data).status_code == 403
-        c.headers.update({"origin": origin, "x-csrf-token": c.cookies["__Host-csrf"]})
-        assert (
-            c.post(
-                home, data=dict(data, source="https://facebook.com.evil.org/posts/123")
-            ).status_code
-            == 422
-        )
-        assert c.post(home, data=data).status_code == 303
-        assert c.post(home, data=data).status_code == 409
-        assert data["title"] not in c.get(pub).text
-        assert data["title"] in c.get(home + "?edit=1").text
-        assert c.post(home + "/1/status", data={"action": "publish"}).status_code == 303
+        assert c.post(home).status_code == 405
         page = c.get(pub)
-        assert data["title"] in page.text and "fbclid" not in page.text
-        assert "<script>dummy" not in page.text and "data-source=" in page.text
-        assert "frame-src https://www.facebook.com" in page.headers["content-security-policy"]
-        assert "Muat turun PDF" in c.get(home + "?year=2025").text
-        assert c.get(home + "/laporan.pdf?year=2025&month=1").content.startswith(b"%PDF")
-        assert c.post(home + "/1/status", data={"action": "hide"}).status_code == 303
-        assert data["title"] not in c.get(pub).text
+        assert page.text.count("<article>") == 1 and "<script>dummy" not in page.text
+        assert "22 Feb 2026" in page.text and "data-source=" in page.text
+        assert c.get(pub).text.count("<article>") == 1
+        monkeypatch.setitem(app.dependency_overrides, admin, lambda: user)
+        html = c.get(home + "?year=2026").text
+        assert "Sunting" not in html and "Muat turun PDF" in html
+        assert c.get(home + "/laporan.pdf?year=2026").content.startswith(b"%PDF")
+        assert "www.facebook.com" not in c.get("/aktiviti").headers["content-security-policy"]
 
 
-def test_preview_without_credentials(monkeypatch):
-    monkeypatch.setenv("VERCEL_ENV", "preview")
+def test_no_token(monkeypatch):
     monkeypatch.delenv("JKP_DATABASE_URL", raising=False)
-    monkeypatch.setitem(app.dependency_overrides, admin, lambda: User(id=1, role="admin"))
     with TestClient(app, base_url="https://testserver") as c:
-        assert "Pratonton sementara" in c.get("/jkp-42b").text
-        assert "disabled" in c.get("/admin/jkp-42b").text
+        assert "Menunggu sambungan Facebook" in c.get("/jkp-42b").text
