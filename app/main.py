@@ -5,12 +5,13 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.api import admin, complaints, pages
+from app.api import activities, admin, complaints, pages
 
 app = FastAPI(title="MERU Connect")
 
 app.include_router(pages.router)
 app.include_router(admin.router)
+app.include_router(activities.router)
 app.include_router(complaints.router)
 
 _static_dir = Path(__file__).resolve().parent / "static"

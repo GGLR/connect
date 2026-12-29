@@ -5,6 +5,7 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
+import app.models.activity  # noqa: F401
 import app.models.auth  # noqa: F401
 import app.models.complaint  # noqa: F401
 import app.models.csr  # noqa: F401
