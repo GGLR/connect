@@ -3,6 +3,7 @@ from datetime import datetime
 from sqlalchemy import (
     DateTime,
     ForeignKey,
+    Index,
     String,
     Text,
     func,
@@ -26,6 +27,9 @@ class ComplaintCategory(Base):
 
 class Complaint(Base):
     __tablename__ = "complaints"
+    __table_args__ = (Index("ux_complaints_submission", "submission_hash", unique=True),)
+    submission_hash: Mapped[str | None] = mapped_column(String(64))
+    payload_hash: Mapped[str | None] = mapped_column(String(64))
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     reference_number: Mapped[str] = mapped_column(String(50), unique=True, index=True, nullable=False)

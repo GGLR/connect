@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import io
+import json
 import re
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -9,6 +10,7 @@ import httpx
 from fastapi import HTTPException
 from PIL import Image, ImageOps
 from sqlalchemy import and_, or_, select, update
+from sqlalchemy.exc import IntegrityError
 from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
@@ -144,7 +146,49 @@ async def checked_photo(db, data):
         raise
 
 
-async def save(db, request, category, location, description, name, phone, consent, photo=None):
+async def existing_submission(db, key_hash, payload_hash):
+    row = await db.scalar(select(Complaint).where(Complaint.submission_hash == key_hash))
+    if row and row.payload_hash != payload_hash:
+        raise HTTPException(
+            409, "Aduan asal sudah direkodkan. Semak status sebelum membuat aduan baharu."
+        )
+    return row
+
+
+async def save(
+    db,
+    request,
+    category,
+    location,
+    description,
+    name,
+    phone,
+    consent,
+    photo=None,
+    *,
+    submission_key=None,
+):
+    if db is None:
+        raise HTTPException(503, "Pangkalan data belum tersedia.")
+    raw = await photo.read(4_000_001) if photo and photo.filename else None
+    key_hash = payload_hash = None
+    if submission_key:
+        key_hash = hashlib.sha256(submission_key.encode()).hexdigest()
+        fields = [
+            submission_key,
+            category,
+            location,
+            description,
+            name,
+            phone,
+            consent,
+            hashlib.sha256(raw).hexdigest() if raw is not None else None,
+        ]
+        payload_hash = hashlib.sha256(json.dumps(fields).encode()).hexdigest()
+        # A response may be lost after commit. A retry must work even at the quota.
+        previous = await existing_submission(db, key_hash, payload_hash)
+        if previous:
+            return previous
     await limit(db, request, "submit", 5, 3600)
     phone = normalize(phone)
     if (
@@ -155,9 +199,7 @@ async def save(db, request, category, location, description, name, phone, consen
         raise HTTPException(422, "Semak nama, telefon, lokasi, keterangan dan persetujuan.")
     if isinstance(category, str) and category not in CATEGORIES:
         raise HTTPException(422, "Kategori tidak sah.")
-    image = (
-        await checked_photo(db, await photo.read(4_000_001)) if photo and photo.filename else None
-    )
+    image = await checked_photo(db, raw) if raw is not None else None
     field = ComplaintCategory.id if isinstance(category, int) else ComplaintCategory.name
     cat = await db.scalar(
         select(ComplaintCategory).where(field == category, ComplaintCategory.is_active.is_(True))
@@ -165,6 +207,8 @@ async def save(db, request, category, location, description, name, phone, consen
     if not cat or cat.name not in CATEGORIES:
         raise HTTPException(422, "Kategori tidak sah.")
     c = Complaint(
+        submission_hash=key_hash,
+        payload_hash=payload_hash,
         reference_number="MERU" + secrets.token_hex(12).upper(),
         category_id=cat.id,
         location=location.strip(),
@@ -175,7 +219,16 @@ async def save(db, request, category, location, description, name, phone, consen
         status="new",
     )
     db.add(c)
-    await db.flush()
+    try:
+        await db.flush()
+    except IntegrityError:
+        # A concurrent request committed after the first lookup. Only the winner notifies.
+        await db.rollback()
+        if key_hash:
+            previous = await existing_submission(db, key_hash, payload_hash)
+            if previous:
+                return previous
+        raise
     if image:
         db.add(Photo(complaint_id=c.id, data=image))
         record(db, "Foto aduan", None, c.id)
