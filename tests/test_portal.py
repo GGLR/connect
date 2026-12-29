@@ -98,11 +98,13 @@ def test_portal(tmp_path, monkeypatch):
         assert c.get("/admin/aduan/1/foto").status_code == 303
         assert c.post("/admin/login", data=account, headers=headers).status_code == 303
         assert ref in c.get("/admin/dashboard").text
+        assert "Cuba hantar semula" in c.get("/admin/dashboard").text
         assert "Gagal" in c.get("/admin/aduan/1").text
         assert c.get("/admin/aduan/1/foto").status_code == 200
         for _ in range(2):
             assert c.post("/admin/aduan/1/retry", headers=headers).status_code == 303
         assert len(sent) == 2
+        assert "Cuba hantar semula" not in c.get("/admin/dashboard").text
         assert (
             c.post(
                 "/admin/aduan/1", data=dict(state="closed", note="RAHSIA"), headers=headers
@@ -115,6 +117,15 @@ def test_portal(tmp_path, monkeypatch):
         assert c.post("/admin/logout", headers=headers).status_code == 303
         assert c.get("/admin/aduan/1").status_code == 303
         assert c.post("/api/complaints/", json=dict(data, category_id=1)).status_code == 201
+
+        monkeypatch.setattr(settings, "GOOGLE_SCRIPT_URL", "")
+        assert c.post("/aduan/baru", data=data).status_code == 303
+        monkeypatch.setattr(settings, "GOOGLE_SCRIPT_URL", "https://test.invalid")
+        assert c.post("/admin/login", data=account, headers=headers).status_code == 303
+        assert "Hantar e-mel" in c.get("/admin/dashboard").text
+        assert c.post("/admin/aduan/3/retry", headers=headers).status_code == 303
+        assert "Hantar e-mel" not in c.get("/admin/dashboard").text
+        assert "Dihantar" in c.get("/admin/aduan/3").text
 
         async def failed_db():
             raise OperationalError("test", {}, Exception())

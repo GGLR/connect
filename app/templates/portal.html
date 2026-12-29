@@ -37,6 +37,11 @@ main{width:min(1100px,92vw);margin:40px auto}section,.stat{background:white;bord
 <small>{{ user.email }}</small><h1>Pengurusan aduan</h1>
 <div class="cards"><a class="stat" href="/admin/dashboard"><small>Semua</small><b>{{ counts.values()|sum }}</b></a>{% for key,label in states.items() %}<a class="stat" href="?state={{ key }}"><small>{{ label }}</small><b>{{ counts.get(key,0) }}</b></a>{% endfor %}</div>
 <section><form class="bar"><input aria-label="Cari aduan" placeholder="No. rujukan atau lokasi" name="q" value="{{ q }}"><select aria-label="Status" name="state"><option value="">Semua status</option>{% for key,label in states.items() %}<option value="{{ key }}" {% if state==key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select><button>Cari</button></form>
-{% for case,category,delivery in rows %}<div class="row"><div><a href="/admin/aduan/{{ case.id }}">{{ case.reference_number }}</a><br><small>{{ case.created_at|mytime }} · E-mel {{ mail.get(delivery,'—') }}</small></div><div>{{ categories.get(category,'Lain-lain') }}<br><small>{{ case.location }}</small></div><span class="badge">{{ states.get(case.status,case.status) }}</span></div>{% else %}<hr>Tiada aduan untuk dipaparkan.{% endfor %}</section>
+{% for case,category,delivery in rows %}<div class="row"><div><a href="/admin/aduan/{{ case.id }}">{{ case.reference_number }}</a><br><small>{{ case.created_at|mytime }} · E-mel {{ mail.get(delivery,'—') }}</small>
+{% if delivery in ('pending','failed') %}
+<form method="post" action="/admin/aduan/{{ case.id }}/retry" style="margin-top:8px">
+<button style="font-size:13px;padding:7px 12px">{% if delivery=='pending' %}Hantar e-mel{% else %}Cuba hantar semula{% endif %}</button>
+</form>
+{% endif %}</div><div>{{ categories.get(category,'Lain-lain') }}<br><small>{{ case.location }}</small></div><span class="badge">{{ states.get(case.status,case.status) }}</span></div>{% else %}<hr>Tiada aduan untuk dipaparkan.{% endfor %}</section>
 <div class="flex">{% if page>1 %}<a href="?page={{ page-1 }}&state={{ state|urlencode }}&q={{ q|urlencode }}">← Kembali</a>{% endif %} Halaman {{ page }} {% if more %}<a href="?page={{ page+1 }}&state={{ state|urlencode }}&q={{ q|urlencode }}">Seterusnya →</a>{% endif %}</div>
 {% endif %}</main></html>
