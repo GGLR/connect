@@ -16,7 +16,7 @@ from starlette.concurrency import run_in_threadpool
 from app.core.config import settings
 from app.core.rate_limit import check_rate_limit
 from app.models.complaint import Complaint, ComplaintCategory
-from app.models.portal import Alert, Photo
+from app.models.portal import Alert, ExtraPhoto, Photo
 from app.services.guard import alert_admin, audit, clean, record
 
 CATEGORIES = dict(
@@ -164,13 +164,24 @@ async def save(
     name,
     phone,
     consent,
-    photo=None,
     *,
+    photos=None,
     submission_key=None,
 ):
     if db is None:
         raise HTTPException(503, "Pangkalan data belum tersedia.")
-    raw = await photo.read(4_000_001) if photo and photo.filename else None
+    files = [f for f in photos or [] if f.filename]
+    if len(files) > 4:
+        raise HTTPException(422, "Maksimum empat gambar setiap aduan.")
+    raw = []
+    remaining = 4_000_000
+    for upload in files:
+        chunk = await upload.read(remaining + 1)
+        remaining -= len(chunk)
+        if remaining < 0:
+            raise HTTPException(413, "Jumlah saiz gambar melebihi 4 MB.")
+        raw.append(chunk)
+    hashes = [hashlib.sha256(data).hexdigest() for data in raw]
     key_hash = payload_hash = None
     if submission_key:
         key_hash = hashlib.sha256(submission_key.encode()).hexdigest()
@@ -182,7 +193,8 @@ async def save(
             name,
             phone,
             consent,
-            hashlib.sha256(raw).hexdigest() if raw is not None else None,
+            # Keep pre-gallery retry fingerprints valid for zero or one image.
+            hashes if len(hashes) > 1 else (hashes[0] if hashes else None),
         ]
         payload_hash = hashlib.sha256(json.dumps(fields).encode()).hexdigest()
         # A response may be lost after commit. A retry must work even at the quota.
@@ -199,7 +211,7 @@ async def save(
         raise HTTPException(422, "Semak nama, telefon, lokasi, keterangan dan persetujuan.")
     if isinstance(category, str) and category not in CATEGORIES:
         raise HTTPException(422, "Kategori tidak sah.")
-    image = await checked_photo(db, raw) if raw is not None else None
+    images = [await checked_photo(db, data) for data in raw]
     field = ComplaintCategory.id if isinstance(category, int) else ComplaintCategory.name
     cat = await db.scalar(
         select(ComplaintCategory).where(field == category, ComplaintCategory.is_active.is_(True))
@@ -229,8 +241,10 @@ async def save(
             if previous:
                 return previous
         raise
-    if image:
-        db.add(Photo(complaint_id=c.id, data=image))
+    if images:
+        db.add(Photo(complaint_id=c.id, data=images[0]))
+        for position, data in enumerate(images[1:], 2):
+            db.add(ExtraPhoto(complaint_id=c.id, position=position, data=data))
         record(db, "Foto aduan", None, c.id)
     db.add(Alert(complaint_id=c.id))
     await db.commit()

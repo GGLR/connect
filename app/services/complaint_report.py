@@ -112,15 +112,12 @@ class Report(FPDF):
             self.ln(5.5)
         self.ln(4)
 
-    def picture(self, data):
-        if not data:
-            self.field("Gambar", "Tiada gambar dilampirkan.")
-            return
+    def picture(self, data, number, total):
         with Image.open(BytesIO(data)) as im:
             width, height = im.size
-        self.heading("Gambar aduan", 59)
+        self.heading(f"Gambar aduan {number} daripada {total}", 85)
         # Fit a portrait or landscape photo in the remaining space without cropping.
-        ratio = min(172 / width, min(112, END - self.y - 4) / height)
+        ratio = min(172 / width, min(96 if total > 1 else 112, END - self.y - 4) / height)
         w, h = width * ratio, height * ratio
         self.set_fill_color(*PAPER)
         self.rect(17, self.y, 176, h + 4, "F")
@@ -128,7 +125,7 @@ class Report(FPDF):
         self.ln(h + 11)
 
 
-def render(c, history, alert, data, limited):
+def render(c, history, alert, photos, limited):
     pdf = Report(c.reference_number, limited)
     pdf.put(17, 41, "Laporan aduan", 23, True)
     pdf.put(17, 48, "Salinan perkongsian" if limited else "Rekod pentadbiran", 10, False, MUTED)
@@ -164,7 +161,10 @@ def render(c, history, alert, data, limited):
     pdf.ln(2)
     pdf.heading("Keterangan pengadu")
     pdf.paragraph(c.description, "Keterangan pengadu")
-    pdf.picture(data)
+    if not photos:
+        pdf.field("Gambar", "Tiada gambar dilampirkan.")
+    for number, data in enumerate(photos, 1):
+        pdf.picture(data, number, len(photos))
     if not limited:
         pdf.ln(3)
         pdf.heading("Sejarah tindakan", 19)

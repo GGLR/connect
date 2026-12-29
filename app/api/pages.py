@@ -46,7 +46,7 @@ async def complaint_form(request: Request, db: AsyncSession = Depends(get_db)):
 async def submit_complaint_html(
     request: Request,
     submission_key: str = Form(..., pattern=r"^[a-f0-9]{64}$"),
-    photo: UploadFile | None = None,
+    photo: list[UploadFile] | None = None,
     category: str = Form(...),
     location: str = Form(...),
     description: str = Form(...),
@@ -69,7 +69,7 @@ async def submit_complaint_html(
         name,
         phone,
         consent == "true",
-        photo,
+        photos=photo,
         submission_key=submission_key,
     )
     ref = c.reference_number
