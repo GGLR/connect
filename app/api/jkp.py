@@ -3,6 +3,7 @@
 import asyncio
 import os
 import re
+import time
 from datetime import UTC, datetime
 from functools import lru_cache
 from urllib.parse import parse_qs, urlsplit
@@ -150,12 +151,12 @@ def parse_post(raw):
     )
 
 
-async def fetch_feed(token, after):
+async def fetch_feed(token, after, *, run_limit=28):
     items = []
     async with httpx.AsyncClient(timeout=5, headers={"Authorization": "Bearer " + token}) as client:
         r = await client.get(
             f"{API}/actor-tasks/{TASK}/runs",
-            params={"status": "SUCCEEDED", "limit": 28, "desc": "true"},
+            params={"status": "SUCCEEDED", "limit": run_limit, "desc": "true"},
         )
         r.raise_for_status()
         runs = r.json()["data"]["items"]
@@ -222,9 +223,37 @@ async def sync(db):
     return "ready"
 
 
+_latest_lock = asyncio.Lock()
+_latest = (0.0, [], "pending")
+
+
+async def latest_feed():
+    """Read the latest scheduled result without accessing another environment's DB."""
+    global _latest
+    token = os.getenv("JKP_APIFY_TOKEN")
+    if not token:
+        return [], "pending"
+    async with _latest_lock:
+        expires, posts, state = _latest
+        if time.monotonic() < expires:
+            return posts, state
+        try:
+            async with asyncio.timeout(10):
+                raw = await fetch_feed(token, None, run_limit=1)
+            unique = {p.fb_id: p for row in raw if (p := parse_post(row))}
+            if not unique:
+                raise ValueError
+            posts = sorted(unique.values(), key=lambda p: p.posted_at, reverse=True)
+            state = "ready"
+        except (TimeoutError, httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
+            state = "error"
+        _latest = (time.monotonic() + (600 if state == "ready" else 60), posts, state)
+        return posts, state
+
+
 async def feed(db):
     if db is None:
-        return [], "pending"
+        return await latest_feed()
     state = await sync(db)
     rows = (
         await db.scalars(

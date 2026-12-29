@@ -71,3 +71,31 @@ def test_no_token(monkeypatch):
     monkeypatch.delenv("JKP_DATABASE_URL", raising=False)
     with TestClient(app, base_url="https://testserver") as c:
         assert "Menunggu sambungan Facebook" in c.get("/jkp-42b").text
+
+
+def test_apify_read_only_without_database(monkeypatch):
+    from app.api import jkp
+
+    calls = []
+
+    async def latest(token, after, *, run_limit):
+        calls.append(run_limit)
+        row = dict(
+            facebookUrl=jkp.PROFILE_URL,
+            pageName="Halim-Redzuan",
+            postId="1234567",
+            time="2026-12-21T12:10:00Z",
+            text="Ujian komuniti",
+        )
+        return [row, row, dict(row, pageName="Unrelated", postId="5555555")]
+
+    monkeypatch.delenv("JKP_DATABASE_URL", raising=False)
+    monkeypatch.setenv("JKP_APIFY_TOKEN", "sample")
+    monkeypatch.setattr(jkp, "fetch_feed", latest)
+    monkeypatch.setattr(jkp, "_latest", (0.0, [], "pending"))
+    with TestClient(app, base_url="https://testserver") as c:
+        for _ in range(2):
+            page = c.get("/jkp-42b")
+            assert page.status_code == 200
+            assert page.text.count("Ujian komuniti") == 1
+        assert calls == [1]
