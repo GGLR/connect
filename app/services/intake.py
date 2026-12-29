@@ -42,7 +42,7 @@ async def limit(db, request, action, count, window=600):
     if db is None:
         raise HTTPException(503, "Pangkalan data belum tersedia.")
     ip = request.client.host if request.client else "unknown"
-    if settings.VERCEL:
+    if settings.VERCEL or settings.MERU_RUNTIME_URL:
         ip = request.headers.get("x-vercel-forwarded-for", ip).split(",")[0].strip()
     key = hmac.digest(
         (settings.EMAIL_WEBHOOK_SECRET or settings.DATABASE_URL or settings.SECRET_KEY).encode(),

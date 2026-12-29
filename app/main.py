@@ -61,8 +61,9 @@ async def private_pages(request, call_next):
             "__Host-csrf", request.state.csrf, secure=True, httponly=True, samesite="strict"
         )
     cf = " https://challenges.cloudflare.com" if settings.TURNSTILE_SITE_KEY else ""
+    frames = cf.strip() or "'none'"
     response.headers["Content-Security-Policy"] = (
-        f"default-src 'self'; script-src 'self' 'nonce-{nonce}'{cf}; frame-src {cf.strip() or chr(39) + 'none' + chr(39)}; frame-ancestors 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'self'"
+        f"default-src 'self'; script-src 'self' 'nonce-{nonce}'{cf}; frame-src {frames}; frame-ancestors 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'self'"
     )
     response.headers["Strict-Transport-Security"] = "max-age=31536000"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"

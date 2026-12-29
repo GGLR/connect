@@ -14,7 +14,9 @@ _engine: object | None = None
 
 def _get_engine():
     global _engine
-    url = settings.MERU_RUNTIME_URL or settings.DATABASE_URL
+    url = settings.MERU_RUNTIME_URL
+    if not url and settings.VERCEL_ENV != "production":
+        url = settings.DATABASE_URL
     if _engine is None:
         if not url:
             return None

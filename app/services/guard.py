@@ -28,7 +28,9 @@ async def audit(db, *args):
 
 
 async def challenge(request, token=None):
-    if not (settings.TURNSTILE_SECRET_KEY or settings.TURNSTILE_SITE_KEY):
+    if settings.VERCEL_ENV != "production" and not (
+        settings.TURNSTILE_SECRET_KEY or settings.TURNSTILE_SITE_KEY
+    ):
         return
     if token is None:
         token = (await request.form()).get("cf-turnstile-response", "")

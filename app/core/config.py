@@ -8,6 +8,7 @@ from pydantic_settings import BaseSettings
 class Settings(BaseSettings):
     MERU_RUNTIME_URL: str = ""
     VERCEL: str = ""
+    VERCEL_ENV: str = ""
     DATABASE_URL: str = ""
     DATABASE_URL_DIRECT: str = ""
     SECRET_KEY: str = Field(default_factory=lambda: secrets.token_urlsafe(48))
