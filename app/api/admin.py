@@ -18,6 +18,7 @@ from app.models.complaint import Complaint, ComplaintCategory, ComplaintUpdate
 from app.models.portal import (
     AdminSession,
     Alert,
+    ExtraPhoto,
     Photo,
     SecurityEvent,
     SecurityPreference,
@@ -235,10 +236,18 @@ async def case_pdf(
 ):
     await limit(db, request, "pdf", 30)
     c, history, alert = await case_record(db, cid)
-    photo = await db.scalar(select(Photo.data).where(Photo.complaint_id == cid))
+    first = await db.scalar(select(Photo.data).where(Photo.complaint_id == cid))
+    photos = [first] if first else []
+    photos.extend(
+        await db.scalars(
+            select(ExtraPhoto.data)
+            .where(ExtraPhoto.complaint_id == cid)
+            .order_by(ExtraPhoto.position)
+        )
+    )
     suffix = "-Ringkas" if ringkas else ""
     filename = f"Aduan-{c.reference_number}{suffix}.pdf"
-    body = await run_in_threadpool(render, c, history, alert, photo, ringkas)
+    body = await run_in_threadpool(render, c, history, alert, photos, ringkas)
     await audit(
         db,
         ("Permintaan kongsi PDF" if kongsi else "Jana PDF") + (" ringkas" if ringkas else " penuh"),
@@ -255,6 +264,14 @@ async def case_pdf(
 @router.get("/aduan/{cid}")
 async def detail(cid: int, request: Request, user=Depends(admin), db=Depends(get_db)):
     c, history, alert = await case_record(db, cid)
+    positions = [1] if await db.scalar(select(exists().where(Photo.complaint_id == cid))) else []
+    positions.extend(
+        await db.scalars(
+            select(ExtraPhoto.position)
+            .where(ExtraPhoto.complaint_id == cid)
+            .order_by(ExtraPhoto.position)
+        )
+    )
     await audit(db, "Lihat aduan", user.id, cid)
     return view(
         request,
@@ -262,13 +279,15 @@ async def detail(cid: int, request: Request, user=Depends(admin), db=Depends(get
         c=c,
         history=history,
         alert=alert,
-        photo=await db.scalar(select(exists().where(Photo.complaint_id == cid))),
+        positions=positions,
     )
 
 
 @router.get("/aduan/{cid}/foto")
-async def image(cid: int, user=Depends(admin), db=Depends(get_db)):
-    photo = await db.get(Photo, cid)
+async def image(cid: int, slot: int = 1, user=Depends(admin), db=Depends(get_db)):
+    if slot not in range(1, 5):
+        raise HTTPException(404)
+    photo = await db.get(Photo, cid) if slot == 1 else await db.get(ExtraPhoto, (cid, slot))
     if not photo:
         raise HTTPException(404)
     await audit(db, "Lihat gambar", user.id, cid)

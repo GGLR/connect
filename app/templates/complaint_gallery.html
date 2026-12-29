@@ -1,0 +1,52 @@
+<hr>
+<h2>Gambar aduan ({{ positions|length }})</h2>
+<div id="case-photos">
+{% for slot in positions %}
+<a href="/admin/aduan/{{ c.id }}/foto?slot={{ slot }}" aria-label="Besarkan gambar {{ slot }}">
+<img alt="Gambar aduan {{ slot }}" src="/admin/aduan/{{ c.id }}/foto?slot={{ slot }}">
+<span>{{ slot }}</span></a>
+{% endfor %}
+</div>
+<dialog id="photo-view" aria-label="Paparan gambar aduan">
+<div><strong aria-live="polite"></strong><button type="button" autofocus>Tutup ✕</button></div>
+<img alt="">
+{% if positions|length > 1 %}
+<div><button type="button">← Sebelum</button><button type="button">Seterusnya →</button></div>
+{% endif %}
+</dialog>
+<style>
+#case-photos{display:grid;grid-template-columns:repeat({{ [positions|length,2]|min }},minmax(0,1fr));gap:10px}
+#case-photos a{position:relative;cursor:zoom-in}
+#case-photos img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}
+#case-photos span{position:absolute;bottom:7px;left:7px;color:white;background:#102839db;padding:1px 10px;border-radius:12px}
+#photo-view{margin:auto;width:min(960px,96vw);padding:12px;background:#102330;color:white;border:0;border-radius:14px}
+#photo-view::backdrop{background:#07121ced}
+#photo-view img{display:block;object-fit:contain;width:100%;height:65vh;margin:10px 0}
+#photo-view div{display:flex;align-items:center;justify-content:space-between;gap:5px}
+#photo-view button{background:#284657;padding:9px 12px;font-size:14px}
+</style>
+<script nonce="{{ request.state.nonce }}">
+(()=>{
+  const links = [...document.querySelectorAll('#case-photos a')];
+  const viewer = document.getElementById('photo-view');
+  if (!viewer.showModal) return;
+  const picture = viewer.querySelector('img');
+  const [close, back, next] = viewer.querySelectorAll('button');
+  let index = 0;
+  function show(i) {
+    index = (i + links.length) % links.length;
+    picture.alt = viewer.querySelector('strong').textContent = 'Gambar ' + (index+1) + ' / ' + links.length;
+    picture.src = links[index].href;
+  }
+  links.forEach((a,i) => a.onclick = e => {e.preventDefault();show(i);viewer.showModal()});
+  close.onclick = () => viewer.close();
+  if (next) {
+    next.onclick = () => show(index+1);
+    back.onclick = () => show(index-1);
+    viewer.onkeydown = e => {
+      if (e.key === 'ArrowLeft') back.click();
+      if (e.key === 'ArrowRight') next.click();
+    };
+  }
+})();
+</script>

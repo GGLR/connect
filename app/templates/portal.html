@@ -28,7 +28,7 @@ main{width:min(1100px,92vw);margin:40px auto}section,.stat{background:white;bord
 {% elif c %}
 {% include "report_actions.html" %}<div class="cols"><div><section><small>{{ c.reference_number }} · {{ c.created_at|mytime }}</small>
 <h1>{{ categories.get(c.category.name,'Lain-lain') if c.category else 'Lain-lain' }}</h1><p class="badge">{{ states.get(c.status,c.status) }}</p><h2>{{ c.location }}</h2><article>{{ c.description }}</article><hr>{{ c.name }} · {{ c.phone }}
-{% if photo %}<hr><img src="/admin/aduan/{{ c.id }}/foto" alt="Foto aduan">{% endif %}</section>
+{% if positions %}{% include "complaint_gallery.html" %}{% endif %}</section>
 <section><h2>Sejarah tindakan</h2>{% for update,who in history %}<small>{{ update.created_at|mytime }} · {{ who }}</small><article>{{ update.note }}</article><hr>{% endfor %}Aduan diterima · {{ c.created_at|mytime }}</section></div>
 <div><section><h2>Kemas kini aduan</h2><form method="post"><input type="hidden" name="csrf" value="{{ request.state.csrf }}"><label for="state">Status</label><select name="state" id="state">{% for key,label in states.items() %}<option value="{{ key }}" {% if key==c.status %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
 <label for="note">Catatan dalaman</label><textarea id="note" name="note" rows="5" maxlength="2000"></textarea><button>Simpan perubahan</button></form></section>

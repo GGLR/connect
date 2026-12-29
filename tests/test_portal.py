@@ -229,3 +229,76 @@ def test_image_metadata():
     Image.new("RGB", (20, 20)).save(raw, "JPEG", exif=metadata)
     with Image.open(BytesIO(compress(raw.getvalue()))) as image:
         assert not image.getexif()
+
+
+def test_multiple_photos(tmp_path, monkeypatch):
+    from app.api.admin import admin
+    from app.models.user import User
+    from app.services import intake
+
+    engine = create_async_engine("sqlite+aiosqlite:///" + str(tmp_path / "photos.db"))
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def session():
+        async with factory() as db:
+            yield db
+
+    async def init():
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        async with factory() as db:
+            db.add(ComplaintCategory(name="drainage"))
+            await db.commit()
+
+    calls = []
+
+    async def notify(db, cid):
+        calls.append(cid)
+
+    monkeypatch.setattr(intake, "notify", notify)
+    monkeypatch.setitem(app.dependency_overrides, get_db, session)
+    data = dict(
+        category="drainage",
+        location="Meru",
+        description="Ujian",
+        phone="0123456789",
+        name="Ujian",
+        consent="true",
+        submission_key=secrets.token_hex(32),
+    )
+    files = []
+    for i, color in enumerate(["red", "green", "blue", "yellow"]):
+        image = BytesIO()
+        Image.new("RGB", (30 + i, 40), color).save(image, "PNG")
+        files.append(("photo", (str(i) + ".png", image.getvalue(), "image/png")))
+    with TestClient(app, base_url="https://testserver", follow_redirects=False) as c:
+        c.portal.call(init)
+
+        def send(images):
+            return c.post("/aduan/baru", data=data, files=images)
+
+        assert send(files + files[:1]).status_code == 422
+        assert (
+            send(files[:1] + [("photo", ("bad.png", b"invalid", "image/png"))]).status_code == 422
+        )
+        assert send([("photo", ("large.png", b"x" * 2000001, "image/png"))] * 2).status_code == 413
+        assert not calls
+        response = send(files)
+        assert response.status_code == 303
+        assert send(files).headers["location"] == response.headers["location"]
+        assert send(files[::-1]).status_code == 409
+        assert calls == [1]
+        base = "/admin/aduan/1"
+        assert c.get(base + "/foto?slot=2").status_code == 303
+        user = User(id=1, email="admin@example.invalid", role="admin", password_hash="unused")
+        monkeypatch.setitem(app.dependency_overrides, admin, lambda: user)
+        assert "Gambar aduan (4)" in c.get(base).text
+        for slot in range(1, 5):
+            res = c.get(base + f"/foto?slot={slot}")
+            assert res.status_code == 200 and "no-store" in res.headers["cache-control"]
+            assert Image.open(BytesIO(res.content)).size == (29 + slot, 40)
+        assert c.get(base + "/foto?slot=5").status_code == 404
+        for variant in ("", "?ringkas=true"):
+            report = c.get(base + "/pdf" + variant)
+            assert report.status_code == 200 and report.content.count(b"/Subtype /Image") == 4
+        c.portal.call(engine.dispose)

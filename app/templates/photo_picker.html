@@ -1,0 +1,38 @@
+<section id="photos" aria-labelledby="photo-title">
+  <div class="photo-line"><strong id="photo-title">Gambar aduan <small>(pilihan)</small></strong><span id="photo-count">0 / 4</span></div>
+  <p>JPEG, PNG atau WebP sehingga 25 MB setiap gambar. Pilih serentak atau satu demi satu.</p>
+  <div id="photo-list"></div>
+  <input type="file" id="pick" multiple accept="image/jpeg,image/png,image/webp" hidden>
+  <button id="add-photo" type="button">＋ Tambah gambar</button>
+  <p id="photo-total" role="status">Gambar dioptimumkan pada peranti anda sebelum dihantar.</p>
+  <div id="photo-error" role="alert" hidden>
+    <span></span> <a href="https://squoosh.app/" target="_blank" rel="noopener noreferrer">Kecilkan gambar di Squoosh ↗</a>
+  </div>
+  <template id="photo-card">
+    <div class="photo-card">
+      <img alt="" hidden>
+      <div><b></b><small></small><div class="photo-tools">
+        <button type="button">Tukar</button><button type="button">Buang</button>
+      </div></div>
+    </div>
+  </template>
+</section>
+<style>
+#photos{font-size:14px;color:#24364b}
+#photos p,#photos small{font-size:13px;color:#526479;line-height:1.45;margin:5px 0}
+.photo-line,.photo-card,.photo-tools{display:flex;align-items:center;gap:12px}
+.photo-line{justify-content:space-between}
+#photo-count{background:#e9eff6;border-radius:100px;font-weight:600;padding:2px 10px}
+#add-photo{display:block;width:100%;border:1.5px dashed #8496ac;background:#f7fafc;border-radius:10px;font-weight:600;padding:13px;margin:12px 0 6px}
+#add-photo[hidden]{display:none}
+.photo-card{border:1px solid #dce3eb;border-radius:10px;padding:9px;margin-top:10px}
+.photo-card img{width:76px;height:78px;object-fit:cover;border-radius:6px;flex:none}
+.photo-card>div{min-width:0}
+.photo-card b{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.photo-card small{display:block}
+.photo-tools button{font-weight:600;color:#155993;padding:5px 3px}
+.photo-tools button:last-child,#photos .invalid{color:#a12b1e}
+#photos button:disabled{opacity:.55;cursor:wait}
+#photo-error{background:#fff5e9;padding:12px;border-radius:8px;color:#90320e}
+#photo-error a{display:block;text-decoration:underline;font-weight:600;margin-top:4px}
+</style>

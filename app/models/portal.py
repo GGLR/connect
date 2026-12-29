@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -59,3 +59,13 @@ class SecurityPreference(Base):
     __tablename__ = "security_preferences"
     id: Mapped[int] = mapped_column(primary_key=True)
     alerts: Mapped[bool]
+
+
+class ExtraPhoto(Base):
+    """Slot one stays in complaint_photos for legacy URLs and reports."""
+
+    __tablename__ = "complaint_extra_photos"
+    __table_args__ = (CheckConstraint("position BETWEEN 2 AND 4", name="extra_photo_slot"),)
+    complaint_id: Mapped[int] = mapped_column(ForeignKey("complaints.id"), primary_key=True)
+    position: Mapped[int] = mapped_column(primary_key=True)
+    data: Mapped[bytes]
