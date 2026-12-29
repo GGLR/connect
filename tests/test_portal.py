@@ -57,8 +57,19 @@ def test_portal(tmp_path, monkeypatch):
         assert c.get("/admin/dashboard").status_code == 303
         assert "Saliran" in c.get("/aduan/baru").text
         assert c.get("/admin/login").status_code == 200
-        assert c.get("/admin/setup").status_code == 200
+        for path in ("/admin/setup", "/admin/login"):
+            form = c.get(path)
+            assert form.status_code == 200
+            assert form.headers["referrer-policy"] == "strict-origin"
+        assert c.get("/aduan/baru").headers["referrer-policy"] == "no-referrer"
         account = dict(email=email, password=secrets.token_urlsafe(24))
+        for invalid in ("null", "https://unrelated.example"):
+            assert (
+                c.post(
+                    "/admin/setup", data=dict(account, key=key), headers={"origin": invalid}
+                ).status_code
+                == 403
+            )
         assert (
             c.post("/admin/setup", data=dict(account, key=key), headers=headers).status_code == 303
         )

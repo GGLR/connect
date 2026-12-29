@@ -33,7 +33,11 @@ async def storage_error(request, exc):
 async def private_pages(request, call_next):
     response = await call_next(request)
     response.headers["Cache-Control"] = "private, no-store"
-    response.headers["Referrer-Policy"] = "no-referrer"
+    # no-referrer also suppresses Origin on browser form POSTs.
+    # Admin forms require an exact HTTPS origin, with no path or query disclosure.
+    response.headers["Referrer-Policy"] = (
+        "strict-origin" if request.url.path.startswith("/admin") else "no-referrer"
+    )
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     return response
