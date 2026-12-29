@@ -5,9 +5,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
-from app.models.complaint import Complaint
+from app.models.complaint import Complaint, ComplaintCategory
 from app.models.portal import VolunteerRequest
-from app.services.intake import STATES, limit, normalize, save
+from app.services.intake import CATEGORIES, STATES, limit, normalize, save
 
 router = APIRouter()
 templates = Jinja2Templates(directory="app/templates")
@@ -20,7 +20,19 @@ async def home(request: Request):
 
 @router.get("/aduan/baru", response_class=HTMLResponse)
 async def complaint_form(request: Request, db: AsyncSession = Depends(get_db)):
-    return templates.TemplateResponse("complaint_form.html", {"request": request})
+    if db is None:
+        raise HTTPException(503, "Borang aduan belum tersedia.")
+    names = await db.scalars(
+        select(ComplaintCategory.name)
+        .where(ComplaintCategory.is_active.is_(True))
+        .order_by(ComplaintCategory.id)
+    )
+    categories = {key: CATEGORIES[key] for key in names if key in CATEGORIES}
+    if not categories:
+        raise HTTPException(503, "Tiada kategori aktif.")
+    return templates.TemplateResponse(
+        request=request, name="complaint_form.html", context={"categories": categories}
+    )
 
 
 @router.post("/aduan/baru")

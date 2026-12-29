@@ -153,5 +153,6 @@ async def save(db, request, category, location, description, name, phone, consen
         db.add(Photo(complaint_id=c.id, data=compress(await photo.read(4_000_001))))
     db.add(Alert(complaint_id=c.id))
     await db.commit()
+    db.expunge(c)
     await notify(db, c.id)
     return c

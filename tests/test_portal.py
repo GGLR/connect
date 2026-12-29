@@ -55,6 +55,7 @@ def test_portal(tmp_path, monkeypatch):
     with TestClient(app, base_url=url, follow_redirects=False) as c:
         c.portal.call(init)
         assert c.get("/admin/dashboard").status_code == 303
+        assert "Saliran" in c.get("/aduan/baru").text
         assert c.get("/admin/login").status_code == 200
         assert c.get("/admin/setup").status_code == 200
         account = dict(email=email, password=secrets.token_urlsafe(24))
