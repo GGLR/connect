@@ -54,6 +54,8 @@ def test_portal(tmp_path, monkeypatch):
     monkeypatch.setattr(httpx.AsyncClient, "post", send)
     with TestClient(app, base_url=url, follow_redirects=False) as c:
         c.portal.call(init)
+        c.get("/admin/login")
+        headers["X-CSRF-Token"] = c.cookies["__Host-csrf"]
         assert c.get("/admin/dashboard").status_code == 303
         assert "Saliran" in c.get("/aduan/baru").text
         assert c.get("/admin/login").status_code == 200
@@ -100,6 +102,10 @@ def test_portal(tmp_path, monkeypatch):
         assert c.get("/admin/aduan/1/pdf?ringkas=true").status_code == 303
         assert c.post("/admin/login", data=account, headers=headers).status_code == 303
         assert ref in c.get("/admin/dashboard").text
+        assert c.post("/admin/logout", headers={"origin": url}).status_code == 403
+        assert "Pusat Keselamatan" in c.get("/admin/security").text
+        assert c.get("/admin/security").headers["Content-Security-Policy"]
+        assert c.get("/admin/dashboard", params={"q": "x" * 101}).status_code == 422
         assert "Cuba hantar semula" in c.get("/admin/dashboard").text
         assert "Gagal" in c.get("/admin/aduan/1").text
         assert c.get("/admin/aduan/1/foto").status_code == 200
@@ -137,9 +143,67 @@ def test_portal(tmp_path, monkeypatch):
         assert "Hantar e-mel" not in c.get("/admin/dashboard").text
         assert "Dihantar" in c.get("/admin/aduan/3").text
 
+        assert c.post("/aduan/baru", data=data).status_code == 303
+        assert c.post("/aduan/baru", data=data).status_code == 429
+        security = c.get("/admin/security")
+        assert "Disekat · submit" in security.text and data["phone"] not in security.text
+        import re
+
+        sid = re.search(r'name="sid" value="(.*?)"', security.text)[1]
+        assert (
+            c.post("/admin/security/revoke", headers=headers, data={"sid": sid}).status_code == 303
+        )
+        assert c.get("/admin/security").status_code == 303
+
         async def failed_db():
             raise OperationalError("test", {}, Exception())
 
         monkeypatch.setitem(app.dependency_overrides, get_db, failed_db)
         assert c.post("/aduan/baru", data=data).status_code == 503
         c.portal.call(engine.dispose)
+
+
+def test_turnstile(monkeypatch):
+    monkeypatch.setattr(httpx._utils, "getproxies", lambda: {})
+    monkeypatch.setattr(settings, "TURNSTILE_SITE_KEY", "public-test-key")
+    monkeypatch.setattr(settings, "TURNSTILE_SECRET_KEY", "private-test-key")
+
+    async def check(self, url, data):
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json={"success": True, "hostname": data["response"]},
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", check)
+    with TestClient(app, base_url="https://testserver", follow_redirects=False) as c:
+        for path in ["/admin/login", "/aduan/status", "/sukarelawan/permohonan"]:
+            response = c.get(path)
+            assert (
+                'class="cf-turnstile"' in response.text and "private-test-key" not in response.text
+            )
+        data = dict(
+            name="Ali",
+            phone="012345678",
+            description="Ujian",
+            location="Taman",
+            category="other",
+            consent="true",
+        )
+        assert c.post("/aduan/baru", data=data).status_code == 403
+        data["cf-turnstile-response"] = "other.invalid"
+        assert c.post("/aduan/baru", data=data).status_code == 403
+        data["cf-turnstile-response"] = "connect-flame-zeta.vercel.app"
+        monkeypatch.setitem(app.dependency_overrides, get_db, lambda: None)
+        assert c.post("/aduan/baru", data=data).status_code == 503
+
+
+def test_image_metadata():
+    from app.services.intake import compress
+
+    raw = BytesIO()
+    metadata = Image.Exif()
+    metadata[270] = "private"
+    Image.new("RGB", (20, 20)).save(raw, "JPEG", exif=metadata)
+    with Image.open(BytesIO(compress(raw.getvalue()))) as image:
+        assert not image.getexif()

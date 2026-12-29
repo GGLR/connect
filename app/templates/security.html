@@ -1,0 +1,17 @@
+<h1>Pusat Keselamatan</h1>
+<p>24 jam terakhir · Waktu Malaysia</p>
+<div class="cards">{% for label,n in [('Sesi aktif',active|length),('Log masuk',totals.get('Log masuk',0)),('Percubaan gagal',totals.get('Log masuk gagal',0)),('Sekatan baharu',blocked),('Foto ditolak',totals.get('Foto ditolak',0))] %}
+<div class="stat"><small>{{ label }}</small><b>{{ n }}</b></div>{% endfor %}</div>
+<section><h2>Sesi anda</h2>
+<p>Sesi tamat selepas 15 minit tanpa aktiviti atau maksimum 8 jam.</p>
+{% for sid,seen,expiry,current in active %}
+<div class="row"><b>{{ 'Sesi ini' if current else 'Sesi lain' }}</b><span>Terakhir aktif {{ seen|mytime }}</span><span>Tamat {{ expiry|mytime }}</span>
+<form method="post" action="/admin/security/revoke">
+<input type="hidden" name="csrf" value="{{ request.state.csrf }}"><input type="hidden" name="sid" value="{{ sid }}"><button>Tamatkan sesi</button></form></div>{% endfor %}</section>
+<section><h2>Amaran e-mel</h2>
+<p>Aktifkan selepas mengemas kini Google Apps Script. Semak hasil penghantaran dalam log di bawah. Maksimum 6 amaran sehari dan satu bagi setiap jenis dalam 30 minit.</p>
+<form method="post" action="/admin/security/alerts"><input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+<input type="hidden" name="enabled" value="{{ 'false' if alerts else 'true' }}"><button>{{ 'Matikan amaran' if alerts else 'Aktifkan dan uji amaran' }}</button></form></section>
+<section><h2>Log keselamatan</h2><small>Sehingga 30 hari · Sekatan berulang dalam tempoh sama dikumpulkan.</small>
+{% for e in events %}<div class="row"><small>{{ e.created_at|mytime }}</small><b>{{ e.action }}</b><span>{{ 'Admin #' ~ e.actor if e.actor else 'Sistem' }}</span><span>{{ 'Rekod #' ~ e.subject if e.subject else '' }}</span></div>{% endfor %}
+<div class="bar">{% if page>1 %}<a href="?page={{ page-1 }}">← Lebih baharu</a>{% endif %}{% if more %}<a href="?page={{ page+1 }}">Lebih lama →</a>{% endif %}</div></section>

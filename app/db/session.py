@@ -14,15 +14,16 @@ _engine: object | None = None
 
 def _get_engine():
     global _engine
+    url = settings.MERU_RUNTIME_URL
+    if not url and settings.VERCEL_ENV != "production":
+        url = settings.DATABASE_URL
     if _engine is None:
-        if not settings.DATABASE_URL:
+        if not url:
             return None
         _engine = create_async_engine(
-            settings.DATABASE_URL,
+            url,
             pool_pre_ping=True,
-            connect_args={"prepare_threshold": None}
-            if settings.DATABASE_URL.startswith("postgresql")
-            else {},
+            connect_args={"prepare_threshold": None} if url.startswith("postgresql") else {},
             hide_parameters=True,
         )
     return _engine

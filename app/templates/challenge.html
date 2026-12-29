@@ -1,0 +1,4 @@
+{% if request.state.sitekey %}
+<div class="cf-turnstile" data-sitekey="{{ request.state.sitekey }}"></div>
+<script nonce="{{ request.state.nonce }}" src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+{% endif %}

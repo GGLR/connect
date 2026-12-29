@@ -9,7 +9,8 @@ class LoginRequest(BaseModel):
 
 
 class ComplaintCreate(BaseModel):
-    category_id: int | None = None
+    turnstile_token: str = Field("", max_length=2048)
+    category_id: int = Field(gt=0, le=2147483647)
     location: str = Field(min_length=1)
     description: str = Field(min_length=1)
     name: str = Field(min_length=1)
@@ -36,8 +37,9 @@ class ComplaintRead(BaseModel):
 
 
 class ComplaintStatusCheck(BaseModel):
-    reference_number: str
-    phone: str
+    turnstile_token: str = Field("", max_length=2048)
+    reference_number: str = Field(min_length=1, max_length=64, pattern=r"^[a-zA-Z0-9 -]+$")
+    phone: str = Field(min_length=8, max_length=32, pattern=r"^[+0-9 ()-]+$")
 
 
 class ComplaintStatusRead(BaseModel):
