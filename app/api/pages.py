@@ -262,10 +262,12 @@ async def volunteer_form(request: Request):
 async def submit_volunteer_html(
     request: Request,
     name: str = Form(...),
-    email: str = Form(...),
     phone: str = Form(...),
-    strategic_area: str = Form(...),
-    skills: str = Form(""),
+    location: str = Form(...),
+    activity_type: str = Form(...),
+    activity_date: str = Form(...),
+    volunteers_needed: str = Form(...),
+    description: str = Form(...),
     consent: str = Form("false"),
     honeypot: str = Form(""),
 ):
@@ -274,10 +276,12 @@ async def submit_volunteer_html(
 
     _memory_volunteers.append({
         "name": name,
-        "email": email,
         "phone": phone,
-        "strategic_area": strategic_area,
-        "skills": skills,
+        "location": location,
+        "activity_type": activity_type,
+        "activity_date": activity_date,
+        "volunteers_needed": volunteers_needed,
+        "description": description,
         "consent": consent == "true",
     })
 
