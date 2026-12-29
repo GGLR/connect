@@ -1,104 +1,51 @@
 {% extends "base.html" %}
-
-{% block title %}Aktiviti &mdash; MERU Connect{% endblock %}
-
+{% block title %}Aktiviti Komuniti | MERU Connect{% endblock %}
 {% block content %}
-<div class="max-w-6xl mx-auto">
-  <h2 class="font-bold text-xl text-slate-900 mb-6">Aktiviti Komuniti &mdash; Dashboard</h2>
-
-  <!-- Dashboard cards -->
-  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-    <div class="bg-white p-5 rounded-lg shadow-sm border border-gray-100">
-      <p class="text-xs text-gray-500 uppercase mb-1">Programme</p>
-      <p class="text-2xl font-bold text-slate-800">{{ dashboard.programmes }}</p>
-    </div>
-    <div class="bg-white p-5 rounded-lg shadow-sm border border-gray-100">
-      <p class="text-xs text-gray-500 uppercase mb-1">Sukarelawan Aktif</p>
-      <p class="text-2xl font-bold text-slate-800">{{ dashboard.active_volunteers }}</p>
-    </div>
-    <div class="bg-white p-5 rounded-lg shadow-sm border border-gray-100">
-      <p class="text-xs text-gray-500 uppercase mb-1">Aduan Dibantu</p>
-      <p class="text-2xl font-bold text-slate-800">{{ dashboard.complaints_assisted }}</p>
-    </div>
-    <div class="bg-white p-5 rounded-lg shadow-sm border border-gray-100">
-      <p class="text-xs text-gray-500 uppercase mb-1">Resolusi Aduan</p>
-      <p class="text-2xl font-bold text-slate-800">{{ dashboard.complaint_resolution_pct }}%</p>
-    </div>
-  </div>
-
-  <!-- Chart -->
-  <div class="bg-white p-5 rounded-lg shadow-sm border border-gray-100 mb-8">
-    <h3 class="font-semibold text-gray-900 mb-4">Kemajuan Aktiviti Bulanan</h3>
-    <canvas id="aktivitiChart" class="max-h-64"></canvas>
-  </div>
-
-  <!-- Activity posts per month -->
-  <div class="space-y-6">
-    {% for month, posts in activities.items() %}
-    <div class="bg-white rounded-lg shadow-sm border overflow-hidden">
-      <div class="bg-slate-50 px-4 py-3 border-b border-slate-200">
-        <h3 class="font-semibold text-slate-800">{{ month }}</h3>
-      </div>
-      <div class="divide-y">
-        {% for post in posts %}
-        <div class="px-4 py-3 flex justify-between items-start hover:bg-gray-50 transition-colors">
-          <div>
-            <p class="font-medium text-gray-900">{{ post.title }}</div>
-            <div class="flex items-center gap-4 mt-1 text-xs text-gray-500">
-              <span>{{ post.area }}</span>
-              <span>{{ post.date }}</span>
-            </div>
-          </div>
-          <span class="px-2 py-1 rounded text-xs font-medium {% if post.status == 'Selesai' %}bg-green-100 text-green-700{% else %}bg-amber-100 text-amber-700{% endif %}">
-            {{ post.status }}
-          </span>
-        </div>
-        {% endfor %}
-      </div>
-    </div>
-    {% endfor %}
-  </div>
-</div>
-
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script>
-  const ctx = document.getElementById('aktivitiChart').getContext('2d');
-  new Chart(ctx, {
-    type: 'bar',
-    data: {
-      labels: {{ chart.labels | tojson }},
-      datasets: [
-        {
-          label: 'Selesai',
-          data: {{ chart.completed | tojson }},
-          backgroundColor: '#3b82f6',
-        },
-        {
-          label: 'Diproses',
-          data: {{ chart.pending | tojson }},
-          backgroundColor: '#64748b',
-        },
-      ],
-    },
-    options: {
-      responsive: true,
-      plugins: {
-        title: {
-          display: true,
-          text: 'Kemajuan Aktiviti Mengikut Bulan',
-        },
-        legend: { position: 'bottom' },
-      },
-      scales: {
-        x: {
-          ticks: { maxRotation: 90, minRotation: 90, autoSkip: true, maxTicksLimit: 12 },
-        },
-        y: {
-          beginAtZero: true,
-          title: { display: true, text: 'Bilangan Aktiviti' },
-        },
-      },
-    },
-  });
-</script>
-{% endblock %}
+<style>
+.mc{color:#162f40;max-width:1120px;margin:auto;font:15px/1.55 system-ui,sans-serif}
+.mc .top,.mc .meta,.mc .nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.mc h1,.mc h2,.mc p{margin:0}.mc h1{font-size:clamp(27px,4vw,38px);letter-spacing:-1.4px;line-height:1.25;font-weight:750}
+.mc h2{font-size:20px;line-height:1.35;font-weight:700}.mc small{font-size:13px;color:#526a78}
+.mc .eyebrow{font-size:12px;color:#a7410e;letter-spacing:1.6px;font-weight:750}
+.mc .top{justify-content:space-between;margin:8px 0 24px}
+.mc a{color:#a43f10;font-weight:650}.mc a:hover{text-decoration:underline}
+.mc .nav a{border-radius:8px;background:white;padding:6px 12px;border:1px solid #e1e6eb}.mc .nav a[aria-current]{background:#163547;color:white}
+.mc .stats,.mc .posts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.mc .stats{grid-template-columns:repeat(4,minmax(0,1fr));background:#153246;color:white;padding:22px;border-radius:16px}
+.mc .stats strong{font-size:30px;display:block;line-height:1.3}.mc .stats div{color:#d8e6ed;font-size:14px}.mc .stats strong{color:white}
+.mc article,.mc .chart,.mc .empty{background:white;border:1px solid #dfe6eb;border-radius:16px;overflow:hidden}
+.mc .chart{padding:20px;margin:14px 0 26px}.mc .bars{display:grid;grid-template-columns:repeat(12,1fr);align-items:end;text-align:center;margin-top:12px;color:#53697a;font-size:12px}
+.mc .bars b{display:block;color:#19374a}.mc .bars i{display:block;background:#eb722d;max-width:32px;width:64%;margin:4px auto;border-radius:5px 5px 0 0}
+.mc .empty{text-align:center;padding:48px 16px;margin-top:18px}.mc .empty h2{margin:10px 0}.mc .empty p{color:#526a78}
+.mc .info{padding:19px;overflow-wrap:anywhere}.mc .info h2{margin:12px 0 8px}.mc .info p{margin-top:9px;white-space:pre-line}
+.mc .photos{display:grid;grid-template-columns:repeat(3,1fr);gap:3px}.mc .photos a:first-child{grid-column:1/-1}.mc img{width:100%;aspect-ratio:16/10;object-fit:cover;display:block}
+.mc .tag{padding:4px 9px;background:#fff0e4;color:#963812;font-weight:650;font-size:12px;border-radius:7px}
+.mc .date{color:#a6400d;font-weight:700}.mc .posts{margin-bottom:24px;align-items:start}.mc .section{margin:22px 0 12px}
+@media(max-width:850px){.mc .posts,.mc .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}
+@media(max-width:570px){.mc .posts{grid-template-columns:1fr}.mc .chart{padding:12px}.mc .bars{font-size:10px}.mc .stats{padding:16px}}
+</style>
+<div class="mc">
+<div class="top"><div><div class="eyebrow">TAMAN MERU INDAH &amp; MERU</div><h1>Aktiviti komuniti</h1></div>
+<nav class="nav" aria-label="Pilih tahun">{% if years|length>1 %}<a href="/aktiviti" {% if not year %}aria-current="page"{% endif %}>Semua tahun</a>{% endif %}{% for y in years %}<a href="?year={{ y }}" {% if y==year %}aria-current="page"{% endif %}>{{ y }}</a>{% endfor %}</nav></div>
+{% if total %}
+<div class="stats"><div>{{ "Aktiviti " ~ year if year else "Semua aktiviti" }}<strong>{{ total }}</strong></div><div>Hari ini &amp; akan datang<strong>{{ upcoming }}</strong></div><div>Aktiviti lepas<strong>{{ total-upcoming }}</strong></div><div>Kehadiran direkodkan<strong>{{ attendance }}</strong></div></div>
+<div class="chart"><h2>Aktiviti mengikut bulan</h2><small>Bilangan program yang diterbitkan {{ "bagi " ~ year if year else "bagi semua tahun" }}</small>
+<div class="bars">{% for n in counts %}<div><b>{{ n }}</b><i style="height:{{ (n*72/peak)|int }}px"></i>{{ months[loop.index0] }}</div>{% endfor %}</div></div>
+{% for current,label in [(true,'Hari ini dan akan datang'),(false,'Aktiviti lepas')] %}
+{% set group=events|selectattr('day','ge' if current else 'lt',today)|list %}
+{% if group %}<h2 class="section">{{ label }}</h2><div class="posts">
+{% for e in group %}<article>
+{% if e.photos %}<div class="photos">{% for photo in e.photos %}<a href="/aktiviti/gambar/{{ photo.id }}" target="_blank" rel="noopener"><img loading="lazy" src="/aktiviti/gambar/{{ photo.id }}" alt="{{ e.title }} · Foto {{ loop.index }}"></a>{% endfor %}</div>{% endif %}
+<div class="info"><div class="meta"><span class="tag">{{ e.category }}</span><small>{{ 'Hari ini' if e.day==today else e.day.strftime('%d') ~ ' ' ~ months[e.day.month-1] ~ ' ' ~ e.day.year }}</small></div>
+<h2>{{ e.title }}</h2>
+{% if e.starts %}<div class="date">{{ e.starts.strftime('%H:%M') }}{% if e.ends %} – {{ e.ends.strftime('%H:%M') }}{% endif %}</div>{% endif %}
+<b>{{ e.location }}</b>
+{% if e.details %}<p>{{ e.details }}</p>{% endif %}
+{% if e.organizer %}<p><small>Anjuran {{ e.organizer }}</small></p>{% endif %}
+{% if e.attendance is not none %}<small>Kehadiran {{ e.attendance }} orang</small>{% endif %}
+</div></article>{% endfor %}</div>{% endif %}
+{% endfor %}
+{% if pages>1 %}<nav class="nav">{% if page>1 %}<a href="?year={{ year }}&page={{ page-1 }}">← Kembali</a>{% endif %} Halaman {{ page }} daripada {{ pages }} {% if page<pages %}<a href="?year={{ year }}&page={{ page+1 }}">Seterusnya →</a>{% endif %}</nav>{% endif %}
+{% else %}
+<div class="empty"><svg width="58" height="58" style="margin:auto" viewBox="0 0 48 48" stroke="#d35a18" fill="none" stroke-width="2.5" stroke-linecap="round"><rect x="5" y="9" width="38" height="34" rx="6" fill="#fff4ea"/><path d="M5 19h38M15 5v9M33 5v9M17 30h14M24 24v12"/></svg><h2>Belum ada aktiviti diterbitkan</h2><p>Jadual program dan gambar aktiviti akan dipaparkan di sini.</p></div>
+{% endif %}</div>{% endblock %}

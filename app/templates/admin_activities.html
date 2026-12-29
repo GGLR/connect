@@ -1,0 +1,83 @@
+<style>
+.actgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}.actgrid>*{min-width:0}
+.actgrid input,.actgrid select,.actgrid textarea{display:block;margin-top:6px;font-weight:400;color:#14283a}.wide{grid-column:1/-1}
+.gallery{display:flex;flex-wrap:wrap;gap:14px}.gallery img{display:block;width:145px;height:105px;object-fit:cover}.gallery input{width:auto;display:inline}
+.actions{padding-top:22px;gap:10px}.secondary{background:#28485c}.act-list{grid-template-columns:1fr 135px 92px}
+@media(max-width:620px){.actgrid,.act-list{grid-template-columns:1fr}.actgrid input{min-width:0}}
+</style>
+{% if activity_mode=='list' %}
+<div class="flex"><h1 style="margin:0 auto 0 0">Aktiviti komuniti</h1>
+<a href="/aktiviti" target="_blank" rel="noopener">Lihat halaman awam ↗</a><a class="btn" href="/admin/aktiviti/baru">+ Aktiviti baharu</a></div>
+<section>
+{% for e in events %}
+<div class="row act-list"><div><small>{{ e.day.strftime('%d/%m/%Y') }} · {{ e.category }}</small><br>
+<strong>{{ e.title }}</strong><br>{{ e.location }} · {{ e.photos|length }} foto</div>
+<span class="badge" {% if e.published %}style="background:#e0f6eb;color:#16563e"{% endif %}>{{ 'Diterbitkan' if e.published else 'Draf' }}</span>
+<a href="/admin/aktiviti/{{ e.id }}">Sunting →</a></div>
+{% else %}<h2>Belum ada aktiviti</h2>Tekan <b>+ Aktiviti baharu</b> untuk berkongsi program dengan penduduk.{% endfor %}
+</section>
+{% if page>1 %}<a href="?page={{ page-1 }}">← Kembali</a>{% endif %}
+{% if more %}<a href="?page={{ page+1 }}">Seterusnya →</a>{% endif %}
+{% else %}
+<a href="/admin/aktiviti">← Senarai aktiviti</a>
+<h1>{{ 'Sunting aktiviti' if event else 'Aktiviti baharu' }}</h1>
+<form method="post" enctype="multipart/form-data" id="posting">
+<section><h2>Maklumat program</h2><small>Medan bertanda * wajib diisi. Semua maklumat yang diterbitkan boleh dilihat oleh orang awam.</small>
+<div class="actgrid">
+<label class="wide">Perkara *<input required name="title" maxlength="160" placeholder="Contoh: Gotong-royong membersihkan taman permainan" value="{{ event.title if event else '' }}"></label>
+<label>Kategori *<select name="category">{% for t in types %}<option {% if event and event.category==t %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+<label>Tarikh *<input type="date" name="day" required value="{{ event.day if event else '' }}"></label>
+<label>Masa mula (Malaysia)<input type="time" name="starts" value="{{ event.starts.strftime('%H:%M') if event and event.starts else '' }}"></label>
+<label>Masa tamat (Malaysia)<input type="time" name="ends" value="{{ event.ends.strftime('%H:%M') if event and event.ends else '' }}"></label>
+<label class="wide">Lokasi atau tempat berkumpul *<input name="location" required maxlength="250" placeholder="Nama tempat dan kawasan" value="{{ event.location if event else '' }}"></label>
+<label>Penganjur<input name="organizer" maxlength="160" value="{{ event.organizer if event else '' }}"></label>
+<label>Kehadiran sebenar (selepas aktiviti)<input name="attendance" type="number" min="0" max="1000000" value="{{ event.attendance if event and event.attendance is not none else '' }}"></label>
+<label class="wide">Keterangan aktiviti<textarea rows="5" name="details" maxlength="4000" placeholder="Tujuan, atur cara, peralatan yang perlu dibawa atau hasil program">{{ event.details if event else '' }}</textarea></label>
+</div></section>
+<section><h2>Gambar aktiviti</h2>
+<p>Sehingga 4 foto. Pilih JPEG, PNG atau WebP sehingga 20 MP setiap satu. Jumlah fail baharu tidak boleh melebihi 4 MB. Gambar pertama menjadi muka depan.</p>
+<small>Pastikan anda mempunyai izin untuk menerbitkan gambar peserta. Elakkan maklumat peribadi.</small>
+{% if event %}<div class="gallery">{% for photo in event.photos %}<label><img alt="Foto {{ loop.index }}" src="/admin/aktiviti/gambar/{{ photo.id }}"><input type="checkbox" name="remove" value="{{ photo.id }}"> Buang foto</label>{% endfor %}</div>{% endif %}
+<label>Tambah gambar<input type="file" accept="image/jpeg,image/png,image/webp" multiple name="photos"></label>
+<div class="gallery" id="preview"></div></section>
+<p id="warning" role="alert" style="color:#982d08"></p><div class="flex actions"><button type="submit" name="action" value="draft" class="secondary">{{ 'Tarik balik dan simpan draf' if event and event.published else 'Simpan draf' }}</button>
+<button type="submit" name="action" value="publish">{{ 'Kemas kini siaran' if event and event.published else 'Terbitkan kepada umum' }}</button>
+<a href="/admin/aktiviti">Batal</a></div>
+</form>
+<script>
+const f=document.getElementById('posting'), picker=f.elements.photos, box=document.getElementById('preview');
+function check(){
+ const files=Array.from(picker.files),count=f.querySelectorAll('[name=remove]:not(:checked)').length;
+ picker.setCustomValidity(files.length+count>4?'Maksimum 4 foto.':files.reduce((n,file)=>n+file.size,0)>4000000?'Jumlah fail baharu melebihi 4 MB.':'');
+ f.elements.ends.setCustomValidity(f.elements.ends.value && (!f.elements.starts.value || f.elements.ends.value<=f.elements.starts.value)?'Masa tamat mesti selepas masa mula.':'');
+ const now=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Kuala_Lumpur'});
+ f.elements.attendance.setCustomValidity(f.elements.attendance.value && f.elements.day.value>now?'Kosongkan kehadiran untuk aktiviti akan datang.':'');
+}
+f.addEventListener('input',check);
+picker.onchange=()=>{box.replaceChildren();check();if(!picker.reportValidity())return;
+ for(const file of picker.files){const img=new Image();img.src=URL.createObjectURL(file);img.onload=()=>URL.revokeObjectURL(img.src);img.alt=file.name;box.append(img)}};
+f.addEventListener('submit',async ev=>{
+ ev.preventDefault();
+ if(!ev.submitter || f.dataset.busy)return;
+ const data=new FormData(f);
+ data.set('action',ev.submitter.value);
+ f.dataset.busy='yes';
+ const notice=document.getElementById('warning');
+ notice.textContent='Sedang menyimpan…';
+ try {
+  const res=await fetch(window.location.pathname,{method:'POST',body:data});
+  if(res.redirected){
+   if(new URL(res.url).pathname==='/admin/login'){
+    notice.textContent='Sesi tamat. Log masuk semula di tab lain dan cuba lagi.';
+    return;
+   }
+   location.assign(res.url);
+   return;
+  }
+  const info=await res.json().catch(()=>({}));
+  notice.textContent=typeof info.detail==='string'?info.detail:'Tidak dapat menyimpan aktiviti. Semak borang dan saiz gambar.';
+ }catch{notice.textContent='Sambungan terputus. Semak senarai aktiviti sebelum mencuba semula.'}
+ finally{delete f.dataset.busy}
+});
+</script>
+{% endif %}
