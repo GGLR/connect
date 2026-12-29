@@ -1,8 +1,9 @@
 import re
+import secrets
 from datetime import date
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,13 +36,16 @@ async def complaint_form(request: Request, db: AsyncSession = Depends(get_db)):
     if not categories:
         raise HTTPException(503, "Tiada kategori aktif.")
     return templates.TemplateResponse(
-        request=request, name="complaint_form.html", context={"categories": categories}
+        request=request,
+        name="complaint_form.html",
+        context={"categories": categories, "submission_key": secrets.token_hex(32)},
     )
 
 
 @router.post("/aduan/baru")
 async def submit_complaint_html(
     request: Request,
+    submission_key: str = Form(..., pattern=r"^[a-f0-9]{64}$"),
     photo: UploadFile | None = None,
     category: str = Form(...),
     location: str = Form(...),
@@ -57,9 +61,20 @@ async def submit_complaint_html(
 
     await challenge(request)
     c = await save(
-        db, request, category, location, description, name, phone, consent == "true", photo
+        db,
+        request,
+        category,
+        location,
+        description,
+        name,
+        phone,
+        consent == "true",
+        photo,
+        submission_key=submission_key,
     )
     ref = c.reference_number
+    if request.headers.get("accept") == "application/json":
+        return JSONResponse({"reference": ref})
     return RedirectResponse(url=f"/aduan/terima?ref={ref}", status_code=303)
 
 

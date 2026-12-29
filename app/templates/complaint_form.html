@@ -9,8 +9,9 @@
     <p class="text-sm text-gray-600">Semua medan wajib diisi kecuali foto.</p>
   </div>
 
-  <form method="post" enctype="multipart/form-data" action="/aduan/baru" class="bg-white p-6 rounded-lg shadow-sm border space-y-4">
+  <form id="complaint" method="post" enctype="multipart/form-data" action="/aduan/baru" class="bg-white p-6 rounded-lg shadow-sm border space-y-4">
     <input type="hidden" name="honeypot" value="">
+    <input type="hidden" name="submission_key" value="{{ submission_key }}">
     <div class="grid md:grid-cols-2 gap-4">
       <div>
         <label class="block text-sm font-medium text-gray-700 mb-1">Kategori</label>
@@ -56,9 +57,84 @@
     </div>
 
     {% include "challenge.html" %}
-<button type="submit" class="w-full py-3 bg-slate-800 text-white font-semibold rounded-lg hover:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-500">
-      Hantar Aduan
+    <button id="send" type="submit" class="w-full py-3 bg-slate-800 text-white font-semibold rounded-lg hover:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-500">
+      <span id="spinner" aria-hidden="true"></span><span id="send-label">Hantar Aduan</span>
     </button>
   </form>
+  <p id="progress" role="status" aria-live="polite" class="text-sm text-center mt-1"></p>
+  <a id="receipt" hidden>Semak pengesahan aduan</a>
 </div>
+<style>
+  #send:disabled {cursor:wait;background:#475569}
+  #send[aria-busy=true] #spinner {display:inline-block;width:1.1em;height:1.1em;margin-right:.6em;vertical-align:-.18em;border:2px solid #ffffff66;border-top-color:white;border-radius:50%;animation:meru-spin .75s linear infinite}
+  @keyframes meru-spin {to{transform:rotate(360deg)}}
+  @media(prefers-reduced-motion:reduce){ #send[aria-busy=true] #spinner{animation:none}}
+  #send.success {background:#047857;cursor:default}
+  #progress {padding:.65rem;overflow-wrap:anywhere}
+  #progress.error {color:#991b1b;background:#fef2f2;border-radius:.5rem}
+  #receipt {text-decoration:underline;color:#334155}
+</style>
+<script nonce="{{ request.state.nonce }}">
+(() => {
+  const el = id => document.getElementById(id);
+  const form = el('complaint'), button = el('send'), label = el('send-label');
+  const status = el('progress'), receipt = el('receipt');
+  function fail(message) {
+    button.removeAttribute('aria-busy');
+    button.disabled = false;
+    form.inert = false;
+    label.textContent = 'Hantar Aduan';
+    status.classList.add('error');
+    status.textContent = message;
+  }
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (button.disabled) return;
+    const data = new FormData(form);
+    if (data.get('photo')?.size > 4000000) {
+      fail('Foto melebihi 4 MB. Pilih foto yang lebih kecil.');
+      return;
+    }
+    if (data.has('cf-turnstile-response') && !data.get('cf-turnstile-response')) {
+      fail('Tunggu pengesahan keselamatan selesai, kemudian cuba lagi.');
+      return;
+    }
+    button.disabled = true;
+    button.setAttribute('aria-busy','true');
+    form.inert = true;
+    label.textContent = 'Sedang menghantar aduan…';
+    status.classList.remove('error');
+    status.textContent = 'Sila tunggu sementara aduan anda diproses.';
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 45000);
+    try {
+      const res = await fetch(form.action, {
+        method:'POST', body:data, headers:{Accept:'application/json'},
+        signal:controller.signal, redirect:'error'
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok || !/^MERU[A-F0-9]{24}$/.test(result.reference)) {
+        const reason = res.status === 413 ? 'Fail terlalu besar. Pilih foto sehingga 4 MB.'
+          : res.status === 403 ? 'Pengesahan keselamatan tamat. Selesaikan pengesahan dan cuba lagi.'
+          : res.status < 500 && typeof result.detail === 'string' ? result.detail
+          : 'Penghantaran belum dapat disahkan. Cuba lagi menggunakan borang ini.';
+        fail(reason);
+        return;
+      }
+      button.removeAttribute('aria-busy');
+      button.classList.add('success');
+      label.textContent = '✓ Aduan berjaya dihantar';
+      status.textContent = 'Nombor rujukan aduan anda ialah ' + result.reference;
+      receipt.href = '/aduan/terima?ref=' + result.reference;
+      receipt.hidden = false;
+      setTimeout(() => location.replace(receipt.href), 800);
+    } catch {
+      fail('Penghantaran belum dapat disahkan. Semak sambungan dan cuba lagi menggunakan borang ini.');
+    } finally {
+      clearTimeout(timeout);
+      if (!button.disabled && window.turnstile) window.turnstile.reset();
+    }
+  });
+})();
+</script>
 {% endblock %}

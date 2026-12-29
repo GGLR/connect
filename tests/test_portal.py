@@ -1,3 +1,4 @@
+import re
 import secrets
 from io import BytesIO
 
@@ -57,7 +58,10 @@ def test_portal(tmp_path, monkeypatch):
         c.get("/admin/login")
         headers["X-CSRF-Token"] = c.cookies["__Host-csrf"]
         assert c.get("/admin/dashboard").status_code == 303
-        assert "Saliran" in c.get("/aduan/baru").text
+        page = c.get("/aduan/baru").text
+        assert "Saliran" in page and 'id="spinner"' in page
+        token = re.search(r'name="submission_key" value="([a-f0-9]{64})"', page)[1]
+        assert token not in c.get("/aduan/baru").text
         assert c.get("/admin/login").status_code == 200
         for path in ("/admin/setup", "/admin/login"):
             form = c.get(path)
@@ -81,6 +85,7 @@ def test_portal(tmp_path, monkeypatch):
         assert c.get("/admin/setup").headers["location"] == "/admin/login"
         assert c.post("/admin/login", data=account).status_code == 403
         data = dict(
+            submission_key=secrets.token_hex(32),
             category="drainage",
             location="Jalan A",
             description="Ujian",
@@ -96,6 +101,14 @@ def test_portal(tmp_path, monkeypatch):
         )
         assert result.status_code == 303, result.text
         ref = result.headers["location"].split("=")[-1]
+        replay = c.post(
+            "/aduan/baru",
+            data=data,
+            files={"photo": ("a.jpg", img.getvalue(), "image/jpeg")},
+            headers={"accept": "application/json"},
+        )
+        assert replay.json() == {"reference": ref} and len(sent) == 1
+        assert c.post("/aduan/baru", data=data).status_code == 409
         assert sent[0]["ref"] == ref and data["phone"] not in str(sent)
         assert c.get("/admin/aduan/1/foto").status_code == 303
         assert c.get("/admin/aduan/1/pdf").status_code == 303
@@ -134,7 +147,10 @@ def test_portal(tmp_path, monkeypatch):
         assert c.post("/api/complaints/", json=dict(data, category_id=1)).status_code == 201
 
         monkeypatch.setattr(settings, "GOOGLE_SCRIPT_URL", "")
-        assert c.post("/aduan/baru", data=data).status_code == 303
+        assert (
+            c.post("/aduan/baru", data=dict(data, submission_key=secrets.token_hex(32))).status_code
+            == 303
+        )
         monkeypatch.setattr(settings, "GOOGLE_SCRIPT_URL", "https://test.invalid")
         assert c.post("/admin/login", data=account, headers=headers).status_code == 303
         assert c.get("/admin/aduan/3/pdf").status_code == 200
@@ -143,11 +159,16 @@ def test_portal(tmp_path, monkeypatch):
         assert "Hantar e-mel" not in c.get("/admin/dashboard").text
         assert "Dihantar" in c.get("/admin/aduan/3").text
 
-        assert c.post("/aduan/baru", data=data).status_code == 303
-        assert c.post("/aduan/baru", data=data).status_code == 429
+        assert (
+            c.post("/aduan/baru", data=dict(data, submission_key=secrets.token_hex(32))).status_code
+            == 303
+        )
+        assert (
+            c.post("/aduan/baru", data=dict(data, submission_key=secrets.token_hex(32))).status_code
+            == 429
+        )
         security = c.get("/admin/security")
         assert "Disekat · submit" in security.text and data["phone"] not in security.text
-        import re
 
         sid = re.search(r'name="sid" value="(.*?)"', security.text)[1]
         assert (
@@ -183,6 +204,7 @@ def test_turnstile(monkeypatch):
                 'class="cf-turnstile"' in response.text and "private-test-key" not in response.text
             )
         data = dict(
+            submission_key=secrets.token_hex(32),
             name="Ali",
             phone="012345678",
             description="Ujian",
