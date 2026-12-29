@@ -26,7 +26,7 @@ main{width:min(1100px,92vw);margin:40px auto}section,.stat{background:white;bord
 <h1>Permohonan sukarelawan</h1><small>100 permohonan terkini</small>
 {% for v in items %}<section><h2>{{ v.activity_type }} · {{ v.activity_date }}</h2><p>{{ v.location }} · {{ v.volunteers_needed }} orang</p><p>{{ v.description }}</p>{{ v.name }} · {{ v.phone }}<br><small>{{ v.created_at|mytime }}</small></section>{% else %}<section>Belum ada permohonan.</section>{% endfor %}
 {% elif c %}
-<a href="/admin/dashboard">← Semua aduan</a><div class="cols"><div><section><small>{{ c.reference_number }} · {{ c.created_at|mytime }}</small>
+{% include "report_actions.html" %}<div class="cols"><div><section><small>{{ c.reference_number }} · {{ c.created_at|mytime }}</small>
 <h1>{{ categories.get(c.category.name,'Lain-lain') if c.category else 'Lain-lain' }}</h1><p class="badge">{{ states.get(c.status,c.status) }}</p><h2>{{ c.location }}</h2><article>{{ c.description }}</article><hr>{{ c.name }} · {{ c.phone }}
 {% if photo %}<hr><img src="/admin/aduan/{{ c.id }}/foto" alt="Foto aduan">{% endif %}</section>
 <section><h2>Sejarah tindakan</h2>{% for update,who in history %}<small>{{ update.created_at|mytime }} · {{ who }}</small><article>{{ update.note }}</article><hr>{% endfor %}Aduan diterima · {{ c.created_at|mytime }}</section></div>
