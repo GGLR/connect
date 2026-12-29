@@ -1,110 +1,44 @@
-import uuid
-from datetime import UTC, datetime
-
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_db, require_role
-from app.core.rate_limit import check_rate_limit
+from app.db.session import get_db
 from app.models.complaint import Complaint
-from app.models.user import User
 from app.schemas.complaint import (
     ComplaintCreate,
     ComplaintRead,
     ComplaintStatusCheck,
     ComplaintStatusRead,
 )
+from app.services.intake import limit, normalize, save
 
 router = APIRouter(prefix="/api/complaints", tags=["complaints"])
 
 
-@router.post("/", response_model=ComplaintRead, status_code=status.HTTP_201_CREATED)
-async def submit_complaint(
-    complaint_in: ComplaintCreate,
-    db: AsyncSession = Depends(get_db),
-    _rate_ok: bool = Depends(lambda: True),
-):
-    if not await check_rate_limit(db, f"complaint:{complaint_in.phone}", 5, 3600):
-        raise HTTPException(status_code=429, detail="Rate limit exceeded")
-    ref = "MERU" + uuid.uuid4().hex[:8].upper()
-    complaint = Complaint(
-        reference_number=ref,
-        category_id=complaint_in.category_id,
-        location=complaint_in.location,
-        description=complaint_in.description,
-        name=complaint_in.name,
-        phone=complaint_in.phone,
-        consent=complaint_in.consent,
-        photo_url=complaint_in.photo_url,
-        status="new",
+@router.post("/", response_model=ComplaintRead, status_code=201)
+async def submit(request: Request, data: ComplaintCreate, db=Depends(get_db)):
+    if data.photo_url:
+        raise HTTPException(422, "Muat naik foto melalui borang.")
+    return await save(
+        db,
+        request,
+        data.category_id,
+        data.location,
+        data.description,
+        data.name,
+        data.phone,
+        data.consent,
     )
-    db.add(complaint)
-    await db.commit()
-    await db.refresh(complaint)
-    return complaint
-
-
-@router.get("/{reference_number}", response_model=ComplaintRead)
-async def get_complaint(
-    reference_number: str,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    result = await db.execute(
-        select(Complaint).where(Complaint.reference_number == reference_number)
-    )
-    complaint = result.scalar_one_or_none()
-    if not complaint:
-        raise HTTPException(status_code=404, detail="Complaint not found")
-    if current_user.role == "public" and complaint.phone != current_user.phone:
-        raise HTTPException(status_code=403, detail="Not allowed to view this complaint")
-    return complaint
 
 
 @router.post("/status", response_model=ComplaintStatusRead)
-async def check_status(
-    check_in: ComplaintStatusCheck,
-    db: AsyncSession = Depends(get_db),
-):
-    if not await check_rate_limit(db, f"status:{check_in.phone}", 10, 3600):
-        raise HTTPException(status_code=429, detail="Rate limit exceeded")
-    result = await db.execute(
+async def status(request: Request, data: ComplaintStatusCheck, db=Depends(get_db)):
+    await limit(db, request, "status", 25)
+    c = await db.scalar(
         select(Complaint).where(
-            Complaint.reference_number == check_in.reference_number,
-            Complaint.phone == check_in.phone,
+            Complaint.reference_number == data.reference_number.strip().upper(),
+            Complaint.phone == normalize(data.phone),
         )
     )
-    complaint = result.scalar_one_or_none()
-    if not complaint:
-        raise HTTPException(status_code=404, detail="Complaint not found")
-    updates = [
-        u.note
-        for u in complaint.updates
-        if u.public_update
-    ]
-    return ComplaintStatusRead(
-        reference_number=complaint.reference_number,
-        status=complaint.status,
-        public_updates=updates,
-    )
-
-
-@router.patch("/{reference_number}/status")
-async def update_status(
-    reference_number: str,
-    status_in: str,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_role("admin", "volunteer")),
-):
-    result = await db.execute(
-        select(Complaint).where(Complaint.reference_number == reference_number)
-    )
-    complaint = result.scalar_one_or_none()
-    if not complaint:
-        raise HTTPException(status_code=404, detail="Complaint not found")
-    complaint.status = status_in
-    if status_in == "closed":
-        complaint.closed_at = datetime.now(UTC)
-    await db.commit()
-    return {"reference_number": reference_number, "status": complaint.status}
+    if not c:
+        raise HTTPException(404, "Aduan tidak ditemui.")
+    return dict(reference_number=c.reference_number, status=c.status, public_updates=[])

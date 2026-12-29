@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 import app.models.auth  # noqa: F401
 import app.models.complaint  # noqa: F401
 import app.models.csr  # noqa: F401
+import app.models.portal  # noqa: F401
 import app.models.rate_limit  # noqa: F401
 import app.models.user  # noqa: F401
 import app.models.volunteer  # noqa: F401
@@ -22,7 +23,7 @@ target_metadata = Base.metadata
 
 
 def get_url() -> str:
-    return settings.DATABASE_URL_DIRECT
+    return settings.DATABASE_URL_DIRECT or settings.DATABASE_URL_UNPOOLED or settings.DATABASE_URL
 
 
 def run_migrations_offline() -> None:
@@ -53,7 +54,6 @@ def do_run_migrations(connection: Connection) -> None:
 
 
 async def run_async_migrations() -> None:
-
     configuration = config.get_section(config.config_ini_section, {})
     configuration["sqlalchemy.url"] = get_url()
     connectable = async_engine_from_config(

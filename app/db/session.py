@@ -20,7 +20,10 @@ def _get_engine():
         _engine = create_async_engine(
             settings.DATABASE_URL,
             pool_pre_ping=True,
-            connect_args={"prepare_threshold": None},
+            connect_args={"prepare_threshold": None}
+            if settings.DATABASE_URL.startswith("postgresql")
+            else {},
+            hide_parameters=True,
         )
     return _engine
 
@@ -34,9 +37,7 @@ def _get_session_factory():
         engine = _get_engine()
         if engine is None:
             return None
-        _session_factory = async_sessionmaker(
-            engine, class_=AsyncSession, expire_on_commit=False
-        )
+        _session_factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     return _session_factory
 
 

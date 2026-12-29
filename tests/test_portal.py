@@ -1,0 +1,111 @@
+import secrets
+from io import BytesIO
+
+import httpx
+from fastapi.testclient import TestClient
+from PIL import Image
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app.core.config import settings
+from app.db.base import Base
+from app.db.session import get_db
+from app.main import app
+from app.models.complaint import ComplaintCategory
+
+
+def test_portal(tmp_path, monkeypatch):
+    dburl = "sqlite+aiosqlite:///" + str(tmp_path / "portal.db")
+    engine = create_async_engine(dburl)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def test_db():
+        async with factory() as db:
+            yield db
+
+    async def init():
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        async with factory() as db:
+            db.add(ComplaintCategory(name="drainage"))
+            await db.commit()
+
+    monkeypatch.setitem(app.dependency_overrides, get_db, test_db)
+    url = "https://testserver"
+    headers = {"origin": url}
+    email = "admin@example.com"
+    key = secrets.token_urlsafe(40)
+    for k, v in dict(
+        ADMIN_EMAIL=email,
+        ADMIN_SETUP_KEY=key,
+        EMAIL_WEBHOOK_SECRET=secrets.token_urlsafe(40),
+        GOOGLE_SCRIPT_URL="https://test.invalid",
+    ).items():
+        monkeypatch.setattr(settings, k, v)
+    sent = []
+    monkeypatch.setattr(httpx._utils, "getproxies", lambda: {})
+
+    async def send(self, url, json):
+        sent.append(json)
+        if len(sent) == 1:
+            raise httpx.TimeoutException("test")
+        return httpx.Response(200, json={"ok": True})
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", send)
+    with TestClient(app, base_url=url, follow_redirects=False) as c:
+        c.portal.call(init)
+        assert c.get("/admin/dashboard").status_code == 303
+        assert c.get("/admin/login").status_code == 200
+        assert c.get("/admin/setup").status_code == 200
+        account = dict(email=email, password=secrets.token_urlsafe(24))
+        assert (
+            c.post("/admin/setup", data=dict(account, key=key), headers=headers).status_code == 303
+        )
+        assert (
+            c.post("/admin/setup", data=dict(account, key=key), headers=headers).status_code == 409
+        )
+        assert c.post("/admin/login", data=account).status_code == 403
+        data = dict(
+            category="drainage",
+            location="Jalan A",
+            description="Ujian",
+            phone="0123456789",
+            name="Pengadu",
+            consent="true",
+        )
+        assert c.post("/aduan/baru", data=dict(data, consent="false")).status_code == 422
+        img = BytesIO()
+        Image.new("RGB", (10, 10)).save(img, "JPEG")
+        result = c.post(
+            "/aduan/baru", data=data, files={"photo": ("a.jpg", img.getvalue(), "image/jpeg")}
+        )
+        assert result.status_code == 303, result.text
+        ref = result.headers["location"].split("=")[-1]
+        assert sent[0]["ref"] == ref and data["phone"] not in str(sent)
+        assert c.get("/admin/aduan/1/foto").status_code == 303
+        assert c.post("/admin/login", data=account, headers=headers).status_code == 303
+        assert ref in c.get("/admin/dashboard").text
+        assert "Gagal" in c.get("/admin/aduan/1").text
+        assert c.get("/admin/aduan/1/foto").status_code == 200
+        for _ in range(2):
+            assert c.post("/admin/aduan/1/retry", headers=headers).status_code == 303
+        assert len(sent) == 2
+        assert (
+            c.post(
+                "/admin/aduan/1", data=dict(state="closed", note="RAHSIA"), headers=headers
+            ).status_code
+            == 303
+        )
+        assert "RAHSIA" in c.get("/admin/aduan/1").text
+        result = c.post("/aduan/status", data=dict(ref=ref, phone=data["phone"]))
+        assert "Selesai" in result.text and "RAHSIA" not in result.text
+        assert c.post("/admin/logout", headers=headers).status_code == 303
+        assert c.get("/admin/aduan/1").status_code == 303
+        assert c.post("/api/complaints/", json=dict(data, category_id=1)).status_code == 201
+
+        async def failed_db():
+            raise OperationalError("test", {}, Exception())
+
+        monkeypatch.setitem(app.dependency_overrides, get_db, failed_db)
+        assert c.post("/aduan/baru", data=data).status_code == 503
+        c.portal.call(engine.dispose)
