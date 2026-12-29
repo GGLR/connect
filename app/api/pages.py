@@ -247,6 +247,43 @@ _memory_dashboard = _DASHBOARD
 _memory_chart = _monthly_progress()
 
 
+# In-memory volunteer applications store
+_memory_volunteers: list[dict] = []
+
+
+@router.get("/sukarelawan/permohonan", response_class=HTMLResponse)
+async def volunteer_form(request: Request):
+    return templates.TemplateResponse(
+        "volunteer_form.html", {"request": request}
+    )
+
+
+@router.post("/sukarelawan/permohonan")
+async def submit_volunteer_html(
+    request: Request,
+    name: str = Form(...),
+    email: str = Form(...),
+    phone: str = Form(...),
+    strategic_area: str = Form(...),
+    skills: str = Form(""),
+    consent: str = Form("false"),
+    honeypot: str = Form(""),
+):
+    if honeypot:
+        return RedirectResponse(url="/", status_code=303)
+
+    _memory_volunteers.append({
+        "name": name,
+        "email": email,
+        "phone": phone,
+        "strategic_area": strategic_area,
+        "skills": skills,
+        "consent": consent == "true",
+    })
+
+    return RedirectResponse(url="/", status_code=303)
+
+
 @router.get("/aktiviti", response_class=HTMLResponse)
 async def aktiviti(request: Request):
     return templates.TemplateResponse(
