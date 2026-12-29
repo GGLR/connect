@@ -16,6 +16,7 @@ from app.db.session import get_db
 from app.models.complaint import Complaint, ComplaintCategory, ComplaintUpdate
 from app.models.portal import AdminSession, Alert, Photo, VolunteerRequest
 from app.models.user import User
+from app.services.complaint_report import render
 from app.services.intake import CATEGORIES, STATES, limit, notify
 
 router = APIRouter(prefix="/admin")
@@ -162,8 +163,7 @@ async def volunteers(request: Request, user=Depends(admin), db=Depends(get_db)):
     return view(request, user=user, items=items)
 
 
-@router.get("/aduan/{cid}")
-async def detail(cid: int, request: Request, user=Depends(admin), db=Depends(get_db)):
+async def case_record(db, cid):
     c = await db.scalar(
         select(Complaint).options(selectinload(Complaint.category)).where(Complaint.id == cid)
     )
@@ -177,12 +177,32 @@ async def detail(cid: int, request: Request, user=Depends(admin), db=Depends(get
             .order_by(ComplaintUpdate.id.desc())
         )
     ).all()
+    return c, history, await db.get(Alert, cid)
+
+
+@router.get("/aduan/{cid}/pdf")
+async def case_pdf(cid: int, ringkas: bool = False, user=Depends(admin), db=Depends(get_db)):
+    c, history, alert = await case_record(db, cid)
+    photo = await db.scalar(select(Photo.data).where(Photo.complaint_id == cid))
+    suffix = "-Ringkas" if ringkas else ""
+    filename = f"Aduan-{c.reference_number}{suffix}.pdf"
+    body = await run_in_threadpool(render, c, history, alert, photo, ringkas)
+    return Response(
+        body,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/aduan/{cid}")
+async def detail(cid: int, request: Request, user=Depends(admin), db=Depends(get_db)):
+    c, history, alert = await case_record(db, cid)
     return view(
         request,
         user=user,
         c=c,
         history=history,
-        alert=await db.get(Alert, cid),
+        alert=alert,
         photo=await db.scalar(select(exists().where(Photo.complaint_id == cid))),
     )
 

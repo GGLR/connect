@@ -96,6 +96,8 @@ def test_portal(tmp_path, monkeypatch):
         ref = result.headers["location"].split("=")[-1]
         assert sent[0]["ref"] == ref and data["phone"] not in str(sent)
         assert c.get("/admin/aduan/1/foto").status_code == 303
+        assert c.get("/admin/aduan/1/pdf").status_code == 303
+        assert c.get("/admin/aduan/1/pdf?ringkas=true").status_code == 303
         assert c.post("/admin/login", data=account, headers=headers).status_code == 303
         assert ref in c.get("/admin/dashboard").text
         assert "Cuba hantar semula" in c.get("/admin/dashboard").text
@@ -112,6 +114,13 @@ def test_portal(tmp_path, monkeypatch):
             == 303
         )
         assert "RAHSIA" in c.get("/admin/aduan/1").text
+        for suffix in ["", "?ringkas=true"]:
+            export = c.get("/admin/aduan/1/pdf" + suffix)
+            assert export.status_code == 200 and export.content.startswith(b"%PDF-")
+            assert b"/Subtype /Image" in export.content
+            assert "no-store" in export.headers["cache-control"]
+            assert ref in export.headers["content-disposition"]
+        assert c.get("/admin/aduan/999/pdf").status_code == 404
         result = c.post("/aduan/status", data=dict(ref=ref, phone=data["phone"]))
         assert "Selesai" in result.text and "RAHSIA" not in result.text
         assert c.post("/admin/logout", headers=headers).status_code == 303
@@ -122,6 +131,7 @@ def test_portal(tmp_path, monkeypatch):
         assert c.post("/aduan/baru", data=data).status_code == 303
         monkeypatch.setattr(settings, "GOOGLE_SCRIPT_URL", "https://test.invalid")
         assert c.post("/admin/login", data=account, headers=headers).status_code == 303
+        assert c.get("/admin/aduan/3/pdf").status_code == 200
         assert "Hantar e-mel" in c.get("/admin/dashboard").text
         assert c.post("/admin/aduan/3/retry", headers=headers).status_code == 303
         assert "Hantar e-mel" not in c.get("/admin/dashboard").text

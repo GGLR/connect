@@ -1,0 +1,77 @@
+<style>
+.report-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:4px}
+.report-tools>a{margin-right:auto}.report-tools button{display:inline-flex;align-items:center;gap:8px;font-size:14px}
+.report-tools svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#report-share{background:#173649}#report-dialog{color:#14283a;border:none;max-width:min(440px,92vw);padding:24px;border-radius:16px}
+#report-dialog::backdrop{background:#10283999}#report-dialog label{display:flex;align-items:flex-start;gap:10px;color:#14283a;cursor:pointer}
+#report-dialog input{width:auto;accent-color:#bc480d;margin-top:5px}
+#report-dialog small{display:block;font-weight:400}#report-dialog button:disabled{opacity:.55}
+#report-cancel{background:#ecf1f4;color:#14283a}
+#report-status:empty{display:none}
+@media(max-width:550px){.report-tools>a{width:100%}.report-tools button{padding:11px;justify-content:center;flex:1;white-space:nowrap}}
+</style>
+<div class="report-tools">
+<a href="/admin/dashboard">← Semua aduan</a>
+<button type="button" id="report-download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Muat turun PDF</button>
+<button type="button" id="report-share"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8 10.5 7-4m-7 7 7 4"/></svg>Kongsi</button>
+</div>
+<small id="report-status" role="status"></small>
+<dialog id="report-dialog" aria-labelledby="report-title">
+<h2 id="report-title">Kongsi laporan PDF</h2>
+<p>Kedua-dua versi menyertakan lokasi, keterangan dan gambar yang dilampirkan. Semak kandungannya dan pilih penerima yang dibenarkan sahaja.</p>
+<label><input type="radio" name="copy-mode" value="short" checked><span>Salinan ringkas<small>Tanpa medan nama, telefon, catatan dalaman dan rekod e-mel.</small></span></label>
+<label><input type="radio" name="copy-mode" value="full"><span>Laporan penuh · Sulit<small>Termasuk maklumat peribadi dan catatan pentadbir.</small></span></label>
+<hr>
+<p role="status" id="report-message"></p>
+<div class="flex"><button type="button" id="report-send" disabled>Kongsi PDF</button><button type="button" id="report-cancel">Batal</button></div>
+</dialog>
+<script>
+(()=>{
+ const el=id=>document.getElementById('report-'+id);
+ const dialog=el('dialog'), send=el('send'), message=el('message'), download=el('download');
+ const ref={{ c.reference_number|tojson }};
+ let current, shareable, revision=0;
+ async function pdf(short){
+   const res=await fetch('/admin/aduan/{{ c.id }}/pdf'+(short?'?ringkas=true':''),{cache:'no-store'});
+   if(res.redirected || res.status===401)throw Error('Sesi tamat. Log masuk semula untuk mendapatkan laporan.');
+   if(!res.ok || !res.headers.get('content-type')?.startsWith('application/pdf'))throw Error('PDF tidak dapat dijana. Cuba lagi.');
+   const blob=await res.blob();
+   return new File([blob],'Aduan-'+ref+(short?'-Ringkas':'')+'.pdf',{type:'application/pdf'});
+ }
+ function save(file){
+   const a=document.createElement('a');
+   a.href=URL.createObjectURL(file);a.download=file.name;
+   document.body.append(a);a.click();a.remove();
+   setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+ }
+ download.onclick=async()=>{
+   download.disabled=true;el('status').textContent='Menjana laporan penuh…';
+   try{save(await pdf(false));el('status').textContent='';}
+   catch(e){el('status').textContent=e.message;}
+   finally{download.disabled=false;}
+ };
+ async function prepare(){
+   const id=++revision;
+   current=null;send.disabled=true;message.textContent='Menyediakan PDF…';
+   try{
+     const file=await pdf(dialog.querySelector(':checked').value==='short');
+     if(id!==revision)return;
+     current=file;
+     shareable=navigator.share && navigator.canShare?.({files:[file]});
+     send.textContent=shareable?'Kongsi PDF':'Muat turun PDF';
+     message.textContent=shareable?'Pilih aplikasi perkongsian pada langkah seterusnya.':'Pelayar ini tidak menyokong perkongsian fail secara langsung. Muat turun PDF dan lampirkan dalam aplikasi pilihan anda.';
+     send.disabled=false;
+   }catch(e){if(id===revision)message.textContent=e.message;}
+ }
+ el('share').onclick=()=>{dialog.querySelector('[value=short]').checked=true;dialog.showModal();prepare();};
+ dialog.onchange=prepare;
+ dialog.onclose=()=>{revision++;current=null;};
+ el('cancel').onclick=()=>dialog.close();
+ send.onclick=async()=>{
+   if(!current)return;
+   if(!shareable){save(current);dialog.close();return;}
+   try{await navigator.share({files:[current],title:'Laporan aduan '+ref});dialog.close();}
+   catch(e){if(e.name!=='AbortError'){shareable=false;send.textContent='Muat turun PDF';message.textContent='Perkongsian tidak tersedia. Muat turun dan lampirkan PDF secara manual.';}}
+ };
+})();
+</script>
