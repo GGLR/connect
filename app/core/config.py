@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     DATABASE_URL_UNPOOLED: str = ""
     ADMIN_EMAIL: str = ""
     ADMIN_SETUP_KEY: str = ""
+    ADMIN_TOTP_KEY: str = Field(default="", repr=False)
     GOOGLE_SCRIPT_URL: str = ""
     EMAIL_WEBHOOK_SECRET: str = ""
 

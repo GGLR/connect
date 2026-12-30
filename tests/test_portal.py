@@ -1,8 +1,11 @@
 import re
 import secrets
+import time
 from io import BytesIO
 
 import httpx
+import pyotp
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from PIL import Image
 from sqlalchemy.exc import OperationalError
@@ -38,6 +41,7 @@ def test_portal(tmp_path, monkeypatch):
     key = secrets.token_urlsafe(40)
     for k, v in dict(
         ADMIN_EMAIL=email,
+        ADMIN_TOTP_KEY=Fernet.generate_key().decode(),
         ADMIN_SETUP_KEY=key,
         EMAIL_WEBHOOK_SECRET=secrets.token_urlsafe(40),
         GOOGLE_SCRIPT_URL="https://test.invalid",
@@ -113,7 +117,26 @@ def test_portal(tmp_path, monkeypatch):
         assert c.get("/admin/aduan/1/foto").status_code == 303
         assert c.get("/admin/aduan/1/pdf").status_code == 303
         assert c.get("/admin/aduan/1/pdf?ringkas=true").status_code == 303
-        assert c.post("/admin/login", data=account, headers=headers).status_code == 303
+        assert (
+            c.post("/admin/login", data=account, headers=headers).headers["location"]
+            == "/admin/2fa"
+        )
+        assert c.get("/admin/dashboard").status_code == 303
+        assert "Aktifkan 2FA" in c.get("/admin/2fa").text
+
+        def verify(code):
+            return c.post("/admin/2fa", data={"code": code}, headers=headers)
+
+        assert "manual-key" not in verify("wrong").text
+        assert verify(key).status_code == 303
+        qr = c.get("/admin/2fa")
+        assert "no-store" in qr.headers["cache-control"] and "data:image/png" in qr.text
+        seed = re.search(r'id="manual-key"[^>]*>([A-Z2-7]+)<', qr.text)[1]
+        assert c.get("/admin/dashboard").status_code == 303
+        assert c.post("/admin/2fa", data={"code": "123456"}).status_code == 403
+        codes = re.findall(r"<code>([A-F0-9-]+)</code>", verify(pyotp.TOTP(seed).now()).text)
+        assert len(set(codes)) == 10
+        assert c.get("/admin/2fa").status_code == 303
         assert ref in c.get("/admin/dashboard").text
         assert c.post("/admin/logout", headers={"origin": url}).status_code == 403
         assert "Pusat Keselamatan" in c.get("/admin/security").text
@@ -155,7 +178,12 @@ def test_portal(tmp_path, monkeypatch):
             == 303
         )
         monkeypatch.setattr(settings, "GOOGLE_SCRIPT_URL", "https://test.invalid")
-        assert c.post("/admin/login", data=account, headers=headers).status_code == 303
+        assert (
+            c.post("/admin/login", data=account, headers=headers).headers["location"]
+            == "/admin/2fa"
+        )
+        assert "manual-key" not in c.get("/admin/2fa").text
+        assert verify(pyotp.TOTP(seed).at(time.time() + 30)).status_code == 303
         assert c.get("/admin/aduan/3/pdf").status_code == 200
         assert "Hantar e-mel" in c.get("/admin/dashboard").text
         assert c.post("/admin/aduan/3/retry", headers=headers).status_code == 303

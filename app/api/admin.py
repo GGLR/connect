@@ -12,10 +12,12 @@ from sqlalchemy.orm import selectinload
 from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
+from app.core.rate_limit import check_rate_limit
 from app.core.security import hash_password, verify_password
 from app.db.session import get_db
 from app.models.complaint import Complaint, ComplaintCategory, ComplaintUpdate
 from app.models.portal import (
+    AdminFactor,
     AdminSession,
     Alert,
     ExtraPhoto,
@@ -24,14 +26,16 @@ from app.models.portal import (
     SecurityPreference,
     VolunteerRequest,
 )
+from app.models.rate_limit import RateLimit
 from app.models.user import User
+from app.services import admin_mfa as mfa
 from app.services.complaint_report import render
-from app.services.guard import alert_admin, audit, challenge, clean
+from app.services.guard import alert_admin, audit, challenge, clean, record
 from app.services.intake import CATEGORIES, STATES, limit, notify
 
 router = APIRouter(prefix="/admin")
 templates = Jinja2Templates(directory="app/templates")
-COOKIE = "__Host-meru"
+COOKIE = "__Host-meru-mfa"
 
 
 def stamp(dt):
@@ -76,7 +80,7 @@ async def admin(request: Request, db=Depends(get_db)):
             select(User)
             .join(AdminSession)
             .where(
-                AdminSession.digest == digest(token),
+                AdminSession.digest == digest("mfa:" + token),
                 AdminSession.expires > func.now(),
                 AdminSession.last_seen > datetime.now(UTC) - timedelta(minutes=15),
                 User.role == "admin",
@@ -84,7 +88,7 @@ async def admin(request: Request, db=Depends(get_db)):
             )
         )
         if user:
-            session = await db.get(AdminSession, digest(token))
+            session = await db.get(AdminSession, digest("mfa:" + token))
             if not session:
                 raise HTTPException(303, headers={"Location": "/admin/login"})
             session.last_seen = datetime.now(UTC)
@@ -128,19 +132,152 @@ async def signin(
         await audit(db, "Log masuk gagal")
         await asyncio.sleep(min(2, 0.25 * (1 + failures)))
         return view(request, error="E-mel atau kata laluan tidak sah.")
+    mfa.cipher()
+    factor = await db.get(AdminFactor, user.id, with_for_update=True)
+    if not factor or not (factor.activation_hash or factor.encrypted_seed):
+        raise HTTPException(503, "Hubungi pengurus portal untuk pengaktifan 2FA.")
+    factor.pending_seed = None
+    response = pending_response(request, user, factor)
+    await audit(db, "Menunggu pengesahan 2FA", user.id)
+    return response
+
+
+PENDING = "__Host-meru-2fa"
+
+
+def binding(request, user, token):
+    return digest(f"{token}:{request.state.csrf}:{user.password_hash}")
+
+
+def pending_response(request, user, factor):
+    token = token_urlsafe(40)
+    factor.challenge_hash = binding(request, user, token)
+    factor.challenge_expires = datetime.now(UTC) + timedelta(minutes=5)
+    response = RedirectResponse("/admin/2fa", 303)
+    response.set_cookie(
+        PENDING, f"{user.id}.{token}", secure=True, httponly=True, samesite="strict", max_age=300
+    )
+    return response
+
+
+async def pending_account(request, db, lock=False):
+    invalid = HTTPException(303, headers={"Location": "/admin/login"})
+    uid, _, token = request.cookies.get(PENDING, "").partition(".")
+    if (
+        db is None
+        or not token
+        or not (uid.isascii() and uid.isdigit() and len(uid) <= 10 and int(uid) <= 2147483647)
+    ):
+        raise invalid
+    user = await db.get(User, int(uid), populate_existing=True)
+    if not user or not user.is_active or user.role != "admin":
+        raise invalid
+    stmt = (
+        select(AdminFactor)
+        .where(
+            AdminFactor.user_id == user.id,
+            AdminFactor.challenge_hash == binding(request, user, token),
+            AdminFactor.challenge_expires > func.now(),
+        )
+        .execution_options(populate_existing=True)
+    )
+    factor = await db.scalar(stmt.with_for_update() if lock else stmt)
+    if not factor:
+        raise invalid
+    return user, factor
+
+
+def factor_page(request, user, factor, error=None):
+    if factor.pending_seed:
+        seed = mfa.secret(user.id, factor.pending_seed)
+        return view(
+            request, mfa_stage="enrol", qr=mfa.qr_image(seed, user.email), seed=seed, error=error
+        )
+    return view(request, mfa_stage="verify" if factor.encrypted_seed else "activate", error=error)
+
+
+@router.get("/2fa")
+async def second_factor(request: Request, db=Depends(get_db)):
+    user, factor = await pending_account(request, db)
+    return factor_page(request, user, factor)
+
+
+@router.post("/2fa", dependencies=[Depends(origin)])
+async def verify_factor(request: Request, code: str = Form(..., max_length=96), db=Depends(get_db)):
+    user, _ = await pending_account(request, db)
+    # Count attempts per account, including across new password challenges.
+    key = digest(f"otp-attempt:{user.id}")
+    if not await check_rate_limit(db, key, 5, 900):
+        await audit(db, "Disekat · 2FA", user.id)
+        return view(request, mfa_stage="blocked")
+    user, factor = await pending_account(request, db, lock=True)
+    code = code.strip()
+    activating = not factor.encrypted_seed
+    if not factor.pending_seed:
+        candidate = mfa.code_hash(code)
+        recovery = (factor.recovery_hashes or "").split()
+        initial = (
+            activating
+            and factor.activation_hash
+            and compare_digest(candidate, factor.activation_hash)
+        )
+        replacing = not activating and any(compare_digest(candidate, h) for h in recovery)
+        if initial or replacing:
+            if replacing:
+                recovery.remove(candidate)
+                factor.recovery_hashes = " ".join(recovery)
+            factor.pending_seed = mfa.new_seed(user.id)
+            response = pending_response(request, user, factor)
+            await audit(
+                db, "Pendaftaran melalui kod pemulihan" if replacing else "Pendaftaran 2FA", user.id
+            )
+            return response
+
+    enrolling = bool(factor.pending_seed)
+    encrypted = factor.pending_seed or factor.encrypted_seed
+    step = (
+        mfa.valid_step(user.id, encrypted, code, None if enrolling else factor.last_step)
+        if encrypted
+        else None
+    )
+    if step is None:
+        response = factor_page(
+            request, user, factor, "Kod tidak sah atau telah digunakan. Semak kod dan cuba lagi."
+        )
+        await audit(db, "Pengesahan 2FA gagal", user.id)
+        return response
+    codes = None
+    if enrolling:
+        factor.encrypted_seed = factor.pending_seed
+        factor.pending_seed = None
+        factor.activation_hash = None
+        codes = mfa.recovery_codes()
+        factor.recovery_hashes = " ".join(mfa.code_hash(v) for v in codes)
+        await db.execute(delete(AdminSession).where(AdminSession.user_id == user.id))
+        record(db, "2FA diaktifkan", user.id)
+    factor.last_step = step
+    factor.challenge_hash = None
+    factor.challenge_expires = None
+    # A completed challenge clears its failed-attempt budget.
+    await db.execute(delete(RateLimit).where(RateLimit.key == key))
     token = token_urlsafe(40)
     await db.execute(delete(AdminSession).where(AdminSession.expires <= func.now()))
     db.add(
         AdminSession(
             user_id=user.id,
-            digest=digest(token),
+            digest=digest("mfa:" + token),
             last_seen=datetime.now(UTC),
             expires=datetime.now(UTC) + timedelta(hours=8),
         )
     )
     await audit(db, "Log masuk", user.id)
     await alert_admin(db, "login")
-    res = RedirectResponse("/admin/dashboard", 303)
+    res = (
+        view(request, mfa_stage="codes", codes=codes)
+        if codes
+        else RedirectResponse("/admin/dashboard", 303)
+    )
+    res.delete_cookie(PENDING, secure=True, httponly=True, samesite="strict")
     res.set_cookie(COOKIE, token, secure=True, httponly=True, samesite="lax", max_age=28800)
     return res
 
@@ -148,7 +285,7 @@ async def signin(
 @router.post("/logout", dependencies=[Depends(origin)])
 async def logout(request: Request, user=Depends(admin), db=Depends(get_db)):
     await db.execute(
-        delete(AdminSession).where(AdminSession.digest == digest(request.cookies[COOKIE]))
+        delete(AdminSession).where(AdminSession.digest == digest("mfa:" + request.cookies[COOKIE]))
     )
     await audit(db, "Log keluar", user.id)
     res = RedirectResponse("/admin/login", 303)
@@ -365,6 +502,9 @@ async def activate(
             password_hash=await run_in_threadpool(hash_password, password),
         )
     )
+    await db.flush()
+    uid = await db.scalar(select(User.id).where(User.email == settings.ADMIN_EMAIL.lower()))
+    db.add(AdminFactor(user_id=uid, activation_hash=mfa.code_hash(key)))
     await db.commit()
     return RedirectResponse("/admin/login", 303)
 
@@ -387,7 +527,7 @@ async def centre(request: Request, page: int = 1, user=Depends(admin), db=Depend
             digest(row.digest)[:24],
             row.last_seen,
             row.expires,
-            row.digest == digest(request.cookies[COOKIE]),
+            row.digest == digest("mfa:" + request.cookies[COOKIE]),
         )
         for row in sessions
     ]
@@ -413,6 +553,7 @@ async def centre(request: Request, page: int = 1, user=Depends(admin), db=Depend
         request,
         user=user,
         security=True,
+        recovery_left=len((await db.get(AdminFactor, user.id)).recovery_hashes.split()),
         active=active,
         events=events[:50],
         page=page,

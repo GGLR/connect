@@ -2,6 +2,7 @@
 <p>24 jam terakhir · Waktu Malaysia</p>
 <div class="cards">{% for label,n in [('Sesi aktif',active|length),('Log masuk',totals.get('Log masuk',0)),('Percubaan gagal',totals.get('Log masuk gagal',0)),('Sekatan baharu',blocked),('Foto ditolak',totals.get('Foto ditolak',0))] %}
 <div class="stat"><small>{{ label }}</small><b>{{ n }}</b></div>{% endfor %}</div>
+<section><h2>Pengesahan dua faktor · Aktif</h2><p>Google Authenticator · Baki kod pemulihan sekali guna: {{ recovery_left }}.</p></section>
 <section><h2>Sesi anda</h2>
 <p>Sesi tamat selepas 15 minit tanpa aktiviti atau maksimum 8 jam.</p>
 {% for sid,seen,expiry,current in active %}

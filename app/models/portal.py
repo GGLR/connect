@@ -69,3 +69,15 @@ class ExtraPhoto(Base):
     complaint_id: Mapped[int] = mapped_column(ForeignKey("complaints.id"), primary_key=True)
     position: Mapped[int] = mapped_column(primary_key=True)
     data: Mapped[bytes]
+
+
+class AdminFactor(Base):
+    __tablename__ = "admin_factors"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    activation_hash: Mapped[str | None]
+    encrypted_seed: Mapped[str | None]
+    last_step: Mapped[int | None]
+    recovery_hashes: Mapped[str | None]
+    challenge_hash: Mapped[str | None] = mapped_column(unique=True)
+    challenge_expires: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    pending_seed: Mapped[str | None]

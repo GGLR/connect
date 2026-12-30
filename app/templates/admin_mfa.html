@@ -1,0 +1,53 @@
+<section class="login" style="margin:28px auto;padding:clamp(16px,5vw,28px)">
+  <small>MERU CONNECT · PENGESAHAN DUA FAKTOR</small>
+  {% if mfa_stage == 'codes' %}
+    <h1>2FA sudah aktif</h1>
+    <p>Simpan 10 kod ini dalam pengurus kata laluan atau di tempat selamat yang berasingan daripada telefon. Senarai ini hanya dipaparkan sekali.</p>
+    <p>Jika kehilangan telefon, masukkan satu kod selepas kata laluan untuk mendaftarkan telefon baharu. Setiap kod hanya boleh digunakan sekali. Kod lama terbatal selepas pendaftaran baharu selesai.</p>
+    <ol style="font:14px/1.9 monospace;padding-left:1.8em">
+      {% for value in codes %}<li><code>{{ value }}</code></li>{% endfor %}
+    </ol>
+    <a class="btn" style="display:block;text-align:center" href="/admin/dashboard">Saya sudah simpan kod</a>
+  {% elif mfa_stage == 'blocked' %}
+    <h1>Had percubaan dicapai</h1>
+    <p role="alert">Tunggu 15 minit sebelum log masuk semula.</p>
+    <a href="/admin/login">Kembali ke log masuk</a>
+  {% else %}
+    {% if mfa_stage == 'activate' %}
+      <h1>Aktifkan 2FA</h1>
+      <p>Masukkan kod pengaktifan peribadi yang dibekalkan kepada anda. Kod ini diperlukan untuk pendaftaran pertama sahaja.</p>
+    {% elif mfa_stage == 'enrol' %}
+      <h1>Daftar telefon</h1>
+      <p>Buka Google Authenticator, tekan + dan pilih Imbas kod QR. Gunakan kod daripada MERU Connect.</p>
+      <img width="260" style="display:block;margin:auto" src="data:image/png;base64,{{ qr }}" alt="Kod QR rahsia untuk Google Authenticator">
+      <details><summary>Guna telefon yang sama?</summary>
+        <p>Pilih Masukkan kunci persediaan. Namakan akaun MERU Connect, pilih jenis berasaskan masa dan masukkan kunci ini.</p>
+        <code id="manual-key" style="user-select:all">{{ seed }}</code>
+      </details>
+      <small>Jangan kongsi kod QR atau kunci ini.</small>
+    {% else %}
+      <h1>Sahkan log masuk</h1>
+      <p>Masukkan kod enam digit MERU Connect daripada Google Authenticator.</p>
+    {% endif %}
+    {% if error %}<p role="alert" style="color:#b91c1c">{{ error }}</p>{% endif %}
+    <form method="post" action="/admin/2fa">
+      <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+      <label for="otp">{{ 'Kod pengaktifan' if mfa_stage == 'activate' else 'Kod enam digit' }}</label>
+      <input id="otp" name="code" autocomplete="one-time-code" required
+        {% if mfa_stage == 'activate' %}type="password" maxlength="96"{% else %}inputmode="numeric" pattern="[0-9]{6}" maxlength="6"{% endif %}>
+      <button>{{ 'Daftar telefon' if mfa_stage == 'activate' else 'Sahkan kod' }}</button>
+    </form>
+    {% if mfa_stage == 'verify' %}
+    <details><summary>Kehilangan telefon?</summary>
+      <form method="post" action="/admin/2fa">
+        <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+        <label>Kod pemulihan sekali guna<input type="password" name="code" autocomplete="off" maxlength="40" required></label>
+        <small>Kod ini akan digunakan sebaik sahaja diterima. Daftar telefon baharu untuk meneruskan.</small>
+        <button>Daftar semula telefon</button>
+      </form>
+    </details>
+    {% endif %}
+    <p><small>Selesaikan langkah ini dalam 5 minit.</small></p>
+    <a href="/admin/login">Mulakan semula</a>
+  {% endif %}
+</section>
