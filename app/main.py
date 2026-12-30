@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.api import activities, admin, complaints, pages
+from app.api import activities, admin, complaints, jkp, pages
 from app.core.config import settings
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, title="MERU Connect")
@@ -16,6 +16,7 @@ app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, title="MERU Conne
 app.include_router(pages.router)
 app.include_router(admin.router)
 app.include_router(activities.router)
+app.include_router(jkp.router)
 app.include_router(complaints.router)
 
 _static_dir = Path(__file__).resolve().parent / "static"
@@ -62,6 +63,8 @@ async def private_pages(request, call_next):
         )
     cf = " https://challenges.cloudflare.com" if settings.TURNSTILE_SITE_KEY else ""
     frames = cf.strip() or "'none'"
+    if request.url.path == "/jkp-42b":
+        frames = "https://www.facebook.com"
     response.headers["Content-Security-Policy"] = (
         f"default-src 'self'; script-src 'self' 'nonce-{nonce}'{cf}; frame-src {frames}; frame-ancestors 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'self'"
     )

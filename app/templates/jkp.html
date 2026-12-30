@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}JKP 42B · MERU Connect{% endblock %}
+{% block content %}
+<style>
+.jk{color:#16334b;line-height:1.6;overflow-wrap:anywhere}.jk *{box-sizing:border-box}
+.jk .hero{background:#10334a;color:white;position:relative;border-radius:20px;overflow:hidden;padding:clamp(24px,5vw,54px)}
+.jk .sky{position:absolute;bottom:0;right:0;width:46%;pointer-events:none}
+.jk .tag{font-size:12px;font-weight:750;letter-spacing:.14em;text-transform:uppercase;color:#ffcb66}
+.jk h1{font-size:clamp(38px,6vw,62px);font-weight:800;letter-spacing:-.04em;line-height:1.15;margin:10px 0}
+.jk .hero p{max-width:52%;color:#dfedf4;font-size:16px}
+.jk a,.jk button{font-weight:650;color:#98400e;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+.jk .hero a{display:inline-block;background:#ffca63;color:#102d40;padding:9px 17px;border-radius:9px;margin-top:22px;text-decoration:none}
+.jk h2{font-weight:750;font-size:23px;margin:28px 0 15px}
+.jk article,.jk .empty{background:white;border:1px solid #dce4ea;border-radius:16px;padding:clamp(16px,3vw,30px);margin:0 0 18px}
+.jk .empty{display:flex;align-items:center;gap:18px}.jk .empty svg{flex:none;width:48px}
+.jk h3{font-weight:750;font-size:21px;margin:9px 0 3px}.jk .muted{color:#50657a;font-size:15px}
+.jk .chip{display:inline-block;background:#fff1de;color:#8f3c0d;font-size:13px;font-weight:700;border-radius:7px;padding:3px 10px;margin-right:12px}
+.jk .links{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-top:15px;font-size:14px}
+.jk button{background:#e8f2ff;color:#154d98;text-decoration:none;border-radius:8px;padding:9px 14px}
+.jk iframe{border:none;margin:20px auto 0;max-width:100%;display:block}
+@media(max-width:680px){.jk .hero p{max-width:100%}.jk .hero{padding-bottom:100px}.jk .sky{width:205px}.jk .empty svg{display:none}}
+</style>
+<div class="jk">
+<section class="hero">
+<svg class="sky" viewBox="0 0 480 250" aria-hidden="true">
+<defs><g id="rumah"><path fill="#fff3d2" d="M0 36L40 6l40 30v46H0z"/><path fill="#e87641" d="M-10 39L40 0l50 39H76L40 12 4 39z"/><path fill="#24576a" d="M12 46h16v16H12zm40 0h16v16H52zM33 52h14v30H33z"/></g><g id="tree"><ellipse rx="17" ry="34" fill="#58ad98"/><path d="M0 0v62" stroke="#163b4a" stroke-width="5"/></g></defs>
+<circle cx="309" cy="122" r="96" fill="#ffcb65"/><path d="M10 200Q90 106 200 161T490 110V250H0" fill="#26617a"/>
+<path fill="#47998f" d="M62 220v-67h23v-33h24v47h23V96h19v31h21v50h40v-38h22v81z"/>
+<path fill="#fff2d8" d="M252 210v-80h109v80zm115 0V87h16v123z"/><path d="M249 132C240 97 292 88 306 60c14 28 66 37 57 72zM364 90l11-30 11 30z" fill="#18988b"/>
+<path stroke="#143749" stroke-width="3" d="M306 65V47"/><path fill="#143749" d="M287 208v-38q19-42 38 0v38zM264 150h10v23h-10zm74 0h10v23h-10z"/>
+<use href="#tree" x="427" y="142"/><use href="#rumah" x="385" y="143"/><use href="#tree" x="185" y="152"/><use href="#rumah" x="100" y="155"/><use href="#rumah" x="202" y="164"/><use href="#tree" x="62" y="185"/><use href="#tree" x="355" y="182"/>
+<path d="M0 250Q70 184 237 217T490 188v62z" fill="#19766e"/><path d="M98 250Q300 179 480 226v24z" fill="#0c5157"/>
+</svg>
+<div class="tag">Meru · Klang</div><h1>JKP 42B</h1>
+<p>Ikuti kerja lapangan dan program khidmat masyarakat di sekitar Meru.</p>
+<a href="{{ profile }}" target="_blank" rel="noopener noreferrer">Facebook Halim Redzuan ↗</a>
+</section>
+<h2>Catatan komuniti</h2>
+{% for p in posts %}
+<article>
+<span class="chip">{{ p.category }}</span><time class="muted" datetime="{{ p.day }}">{{ p.day.day }} {{ months[p.day.month-1] }} {{ p.day.year }}</time>
+<h3>{{ p.title }}</h3>
+{% if p.location %}<p class="muted">{{ p.location }}</p>{% endif %}
+<p style="white-space:pre-wrap;margin-top:12px">{{ p.body }}</p>
+<div class="links">
+{% if '/posts/' in p.source or '/videos/' in p.source or '/reel/' in p.source %}
+<button type="button" aria-expanded="false" data-source="{{ p.source }}">Papar hantaran Facebook</button>
+{% endif %}
+<a href="{{ p.source }}" target="_blank" rel="noopener noreferrer">Buka di Facebook ↗</a></div>
+</article>
+{% else %}
+<div class="empty"><svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="14" fill="#fff1de"/><path d="M13 12h22v25H13zM18 19h12m-12 6h12m-12 6h7" stroke="#bd5417" fill="none" stroke-width="2"/></svg>
+<div><strong>{{ 'Menunggu sambungan Facebook.' if feed_state=='pending' else 'Suapan belum tersedia.' if feed_state=='error' else 'Tiada lagi catatan.' if page>1 else 'Belum ada catatan diterbitkan.' }}</strong>
+<p class="muted">Layari <a href="{{ profile }}" target="_blank" rel="noopener noreferrer">profil Facebook</a> untuk mengikuti perkembangan komuniti.</p></div></div>
+{% endfor %}
+<nav class="links">{% if page>1 %}<a href="?page={{ page-1 }}">← Lebih baharu</a>{% endif %}{% if more %}<a href="?page={{ page+1 }}">Lebih lama →</a>{% endif %}</nav>
+</div>
+<script nonce="{{ request.state.nonce }}">
+document.querySelectorAll('.jk button[data-source]').forEach(btn=>btn.onclick=()=>{
+ const card=btn.closest('article'), old=card.querySelector('iframe');
+ if(old) old.remove();
+ else {
+ const width=Math.min(500,Math.max(250,card.querySelector('.links').clientWidth));
+ const frame=document.createElement('iframe'),source=btn.dataset.source;
+ frame.src='https://www.facebook.com/plugins/'+(source.includes('/posts/')?'post':'video')+'.php?href='+encodeURIComponent(source)+'&show_text=true&width='+width;
+ frame.title='Facebook · '+card.querySelector('h3').textContent;
+ frame.width=width;frame.height=620;frame.loading='lazy';frame.referrerPolicy='no-referrer';
+ card.append(frame);
+ }
+ btn.setAttribute('aria-expanded',String(!old));btn.textContent=old?'Papar hantaran Facebook':'Tutup hantaran Facebook';
+});
+</script>
+{% endblock %}

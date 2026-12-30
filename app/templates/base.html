@@ -21,6 +21,7 @@
         <a href="/aduan/baru" class="text-slate-600 hover:text-slate-900">Aduan Baru</a>
         <a href="/aduan/status">Semak Aduan</a>
         <a href="/aktiviti" class="text-slate-600 hover:text-slate-900">Aktiviti</a>
+        <a href="/jkp-42b" class="text-slate-600 hover:text-slate-900" {% if request.url.path=="/jkp-42b" %}aria-current="page" style="color:#ad400c;font-weight:700"{% endif %}>JKP 42B</a>
       </div>
     </nav>
   </header>
@@ -30,9 +31,7 @@
   </main>
 
   <footer class="bg-white border-t mt-12 py-6">
-    <div class="max-w-6xl mx-auto px-4 text-center text-gray-500 text-sm">
-      MERU Connect &mdash; Program Komuniti Taman Meru Indah dan Meru, Klang (2027&ndash;2029)
-    </div>
-  <div class="text-center pb-4"><a href="/admin/login">Log masuk pentadbir</a></div></footer>
+    <div class="text-center"><a href="/admin/login">Log masuk pentadbir</a></div>
+  </footer>
 </body>
 </html>
