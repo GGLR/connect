@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import io
 import json
+import math
 import re
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -9,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 import httpx
 from fastapi import HTTPException
 from PIL import Image, ImageOps
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from starlette.concurrency import run_in_threadpool
 
@@ -17,6 +18,7 @@ from app.core.config import settings
 from app.core.rate_limit import check_rate_limit
 from app.models.complaint import Complaint, ComplaintCategory
 from app.models.portal import Alert, ExtraPhoto, Photo
+from app.models.rate_limit import RateLimit
 from app.services.guard import alert_admin, audit, clean, record
 
 CATEGORIES = dict(
@@ -40,15 +42,95 @@ def normalize(phone):
     return re.sub(r"[ ()-]", "", phone)
 
 
-async def limit(db, request, action, count, window=600):
-    if db is None:
-        raise HTTPException(503, "Pangkalan data belum tersedia.")
+BROWSER_COOKIE = "__Host-meru-intake"
+SUBMISSION_WINDOW = 3600
+
+
+def _digest(value):
+    secret = (
+        settings.EMAIL_WEBHOOK_SECRET
+        or settings.MERU_RUNTIME_URL
+        or settings.DATABASE_URL
+        or settings.SECRET_KEY
+    )
+    return hmac.digest(secret.encode(), value.encode(), "sha256").hex()
+
+
+def browser_cookie(request):
+    cookie = request.cookies.get(BROWSER_COOKIE, "")
+    if re.fullmatch(r"[a-f0-9]{32}\.[a-f0-9]{64}", cookie):
+        token, signature = cookie.split(".")
+        if hmac.compare_digest(signature, _digest("cookie:" + token)):
+            return cookie
+    token = secrets.token_hex(16)
+    return token + "." + _digest("cookie:" + token)
+
+
+def _client_ip(request):
     ip = request.client.host if request.client else "unknown"
     if settings.VERCEL or settings.MERU_RUNTIME_URL:
         ip = request.headers.get("x-vercel-forwarded-for", ip).split(",")[0].strip()
+    return ip
+
+
+def _phone_key(phone):
+    # Canonicalise Malaysian dialling prefixes for the quota only.
+    digits = phone.removeprefix("+").removeprefix("00")
+    if digits.startswith("60"):
+        digits = "60" + digits[2:].removeprefix("0")
+    elif digits.startswith("0"):
+        digits = "60" + digits[1:]
+    return _digest("submit-phone:" + digits)
+
+
+async def reserve_submission(db, request, phone, key_hash, payload_hash):
+    # All three counters commit with the complaint, never on a rejected request.
+    quotas = {
+        _digest("submit-ip:" + _client_ip(request)): 100,
+        _digest("submit-browser:" + request.state.intake_cookie): 2,
+        _phone_key(phone): 2,
+    }
+    if db.get_bind().dialect.name == "postgresql":
+        # A stable order avoids deadlocks between overlapping sets of keys.
+        for lock_id in sorted({int(key[:15], 16) for key in quotas}):
+            await db.execute(select(func.pg_advisory_xact_lock(lock_id)))
+        if key_hash:
+            previous = await existing_submission(db, key_hash, payload_hash)
+            if previous:
+                return previous
+    now = datetime.now(UTC)
+    cutoff = now - timedelta(seconds=SUBMISSION_WINDOW)
+    rows = await db.execute(
+        select(RateLimit.key, RateLimit.created_at)
+        .where(RateLimit.key.in_(quotas), RateLimit.created_at > cutoff)
+        .order_by(RateLimit.created_at.desc())
+    )
+    times = {key: [] for key in quotas}
+    for key, stamp in rows:
+        times[key].append(stamp if stamp.tzinfo else stamp.replace(tzinfo=UTC))
+    blocked = [times[key][cap - 1] for key, cap in quotas.items() if len(times[key]) >= cap]
+    if blocked:
+        wait = max(1, math.ceil((max(blocked) - cutoff).total_seconds()))
+        block_key = _digest("block-submit:" + _client_ip(request))
+        if await check_rate_limit(db, block_key, 1, SUBMISSION_WINDOW):
+            await audit(db, "Disekat · submit")
+        raise HTTPException(
+            429,
+            f"Had penghantaran aduan telah dicapai. Cuba lagi dalam {math.ceil(wait / 60)} minit.",
+            headers={"Retry-After": str(wait)},
+        )
+    if secrets.randbelow(32) == 0:
+        await db.execute(delete(RateLimit).where(RateLimit.created_at < now - timedelta(days=1)))
+    db.add_all([RateLimit(key=key, created_at=now) for key in quotas])
+    return None
+
+
+async def limit(db, request, action, count, window=600):
+    if db is None:
+        raise HTTPException(503, "Pangkalan data belum tersedia.")
     key = hmac.digest(
         (settings.EMAIL_WEBHOOK_SECRET or settings.DATABASE_URL or settings.SECRET_KEY).encode(),
-        f"{action}:{ip}".encode(),
+        f"{action}:{_client_ip(request)}".encode(),
         "sha256",
     ).hex()
     if not await check_rate_limit(db, key, count, window):
@@ -201,7 +283,6 @@ async def save(
         previous = await existing_submission(db, key_hash, payload_hash)
         if previous:
             return previous
-    await limit(db, request, "submit", 5, 3600)
     phone = normalize(phone)
     if (
         not consent
@@ -218,6 +299,9 @@ async def save(
     )
     if not cat or cat.name not in CATEGORIES:
         raise HTTPException(422, "Kategori tidak sah.")
+    previous = await reserve_submission(db, request, phone, key_hash, payload_hash)
+    if previous:
+        return previous
     c = Complaint(
         submission_hash=key_hash,
         payload_hash=payload_hash,

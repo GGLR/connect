@@ -10,6 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.api import activities, admin, complaints, jkp, pages
 from app.core.config import settings
+from app.services.intake import BROWSER_COOKIE, browser_cookie
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, title="MERU Connect")
 
@@ -52,7 +53,20 @@ async def private_pages(request, call_next):
     if not re.fullmatch("[0-9]{1,10}", length) or int(length) > 4300000:
         response = JSONResponse({"detail": "Fail terlalu besar."}, 413)
     else:
+        intake = request.url.path in {"/aduan/baru", "/api/complaints/"}
+        if intake:
+            request.state.intake_cookie = browser_cookie(request)
         response = await call_next(request)
+        if intake:
+            response.set_cookie(
+                BROWSER_COOKIE,
+                request.state.intake_cookie,
+                max_age=7200,
+                secure=True,
+                httponly=True,
+                samesite="lax",
+                path="/",
+            )
     if (
         request.url.path.startswith("/admin")
         and cookie != request.state.csrf

@@ -146,6 +146,9 @@ def test_portal(tmp_path, monkeypatch):
         assert c.get("/admin/aduan/1").status_code == 303
         assert c.post("/api/complaints/", json=dict(data, category_id=1)).status_code == 201
 
+        # A different resident on the same IP can still submit after the first two cases.
+        c.cookies.delete("__Host-meru-intake")
+        data = dict(data, phone="0133334444")
         monkeypatch.setattr(settings, "GOOGLE_SCRIPT_URL", "")
         assert (
             c.post("/aduan/baru", data=dict(data, submission_key=secrets.token_hex(32))).status_code
