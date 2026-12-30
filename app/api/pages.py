@@ -12,6 +12,7 @@ from app.db.session import get_db
 from app.models.complaint import Complaint, ComplaintCategory
 from app.services.guard import challenge, clean
 from app.services.intake import CATEGORIES, STATES, limit, normalize, save, save_volunteer
+from app.services.receipt import receipt_pdf
 
 router = APIRouter()
 templates = Jinja2Templates(directory="app/templates")
@@ -78,11 +79,18 @@ async def submit_complaint_html(
 
 
 @router.get("/aduan/terima", response_class=HTMLResponse)
-async def complaint_success(request: Request, ref: str = ""):
+async def complaint_success(request: Request, ref: str = "", db=Depends(get_db)):
+    if not re.fullmatch(r"MERU[A-F0-9]{24}", ref):
+        return RedirectResponse("/aduan/status", 303)
+    if db is None:
+        raise HTTPException(503, "Sila semak status aduan sebentar lagi.")
+    created = await db.scalar(select(Complaint.created_at).where(Complaint.reference_number == ref))
+    if created is None:
+        return RedirectResponse("/aduan/status", 303)
     return templates.TemplateResponse(
         request,
         "complaint_success.html",
-        {"request": request, "reference_number": ref},
+        {"request": request, "reference_number": ref, "pdf": receipt_pdf(ref, created)},
     )
 
 

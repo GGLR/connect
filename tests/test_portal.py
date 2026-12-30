@@ -1,6 +1,7 @@
 import re
 import secrets
 import time
+from base64 import b64decode
 from io import BytesIO
 
 import httpx
@@ -105,6 +106,16 @@ def test_portal(tmp_path, monkeypatch):
         )
         assert result.status_code == 303, result.text
         ref = result.headers["location"].split("=")[-1]
+        receipt = c.get(result.headers["location"])
+        assert receipt.status_code == 200
+        assert f'id="ref">{ref}<' in receipt.text
+        assert 'id="copy-ref"' in receipt.text and 'id="share-pdf"' in receipt.text
+        assert data["phone"] not in receipt.text and data["name"] not in receipt.text
+        encoded = receipt.text.split("data:application/pdf;base64,")[1].split('"')[0]
+        assert b64decode(encoded, validate=True).startswith(b"%PDF-")
+        assert "no-store" in receipt.headers["cache-control"]
+        for invalid in ["invalid", "MERU" + "0" * 24]:
+            assert c.get("/aduan/terima?ref=" + invalid).headers["location"] == "/aduan/status"
         replay = c.post(
             "/aduan/baru",
             data=data,

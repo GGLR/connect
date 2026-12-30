@@ -1,28 +1,89 @@
 {% extends "base.html" %}
-
 {% block title %}Aduan Dihantar &mdash; MERU Connect{% endblock %}
-
 {% block content %}
-<div class="max-w-xl mx-auto text-center">
-  <div class="bg-white p-8 rounded-lg shadow-sm border">
-    <div class="text-green-600 text-4xl mb-4">&#10004;</div>
-    <h2 class="font-bold text-xl text-gray-900 mb-2">Aduan Berjaya Dihantar</h2>
-    <p class="text-gray-600 mb-6">Terima kasih. Aduan anda telah direkodkan.</p>
-
-    <div class="bg-slate-50 p-4 rounded-lg mb-6 border border-slate-200">
-      <p class="text-sm text-slate-600 mb-2">Nombor Rujukan Aduan</p>
-      <p class="font-mono break-all font-bold text-xl text-slate-800">{{ reference_number }}</p>
-      <p class="text-xs text-slate-500 mt-2">Simpan nombor ini untuk semak status nanti.</p>
-    </div>
-
-    <div class="flex gap-3 justify-center">
-      <a href="/aduan/status?ref={{ reference_number }}" class="px-5 py-2 bg-white border border-gray-300 text-gray-700 font-medium rounded-lg hover:bg-gray-50">
-        Semak Status Sekarang
-      </a>
-      <a href="/" class="px-5 py-2 bg-slate-800 text-white font-medium rounded-lg hover:bg-slate-900">
-        Kembali ke Laman Utama
-      </a>
-    </div>
+<style>
+  .ack {max-width:35rem;margin:auto;text-align:center;background:white;border:1px solid #dce4ee;border-radius:16px;padding:clamp(14px,4vw,32px);color:#071d47}
+  .ack h2 {font-size:1.35rem;font-weight:750;margin:10px auto 4px}
+  .ack p {font-size:.92rem;color:#475569}
+  .ack .ref-panel {margin:22px auto 8px;background:#f1f6fc;border-radius:12px;padding:16px 6px}
+  #ref {display:block;font:700 clamp(13px,4vw,20px)/1.6 monospace;user-select:all;overflow-wrap:anywhere;margin-top:5px}
+  .ack-actions {display:flex;flex-wrap:wrap;gap:10px;margin:16px 0 10px}
+  .ack-actions button {display:flex;align-items:center;justify-content:center;gap:7px;flex:1 1 148px;min-height:46px;border:1px solid #145697;color:#145697;border-radius:9px;cursor:pointer;font-size:.94rem;font-weight:650}
+  #share-pdf {background:#145697;color:white}
+  .ack-actions button:active {opacity:.75}
+  .ack svg {display:block;margin:auto}
+  .ack-actions svg {margin:0}
+  #notice {font-size:.85rem;color:#36526a;min-height:2.6em}
+  .ack footer {display:flex;justify-content:center;gap:20px;flex-wrap:wrap;border-top:1px solid #dce4ee;padding-top:16px;margin-top:16px;font-size:.9rem}
+  .ack a {text-decoration:underline;text-underline-offset:3px;color:#145697}
+</style>
+<section class="ack">
+  <svg width="52" height="52" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="26" fill="#dcfce7"/><path d="M14 26l8 8 16-17" stroke="#047857" fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <h2>Aduan Berjaya Dihantar</h2>
+  <p>Terima kasih. Aduan anda telah direkodkan.</p>
+  <div class="ref-panel">
+    <p>Nombor Rujukan Aduan</p>
+    <strong id="ref">{{ reference_number }}</strong>
   </div>
-</div>
+  <div class="ack-actions">
+    <button type="button" id="copy-ref" aria-label="Salin nombor rujukan">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></svg>
+      Salin nombor
+    </button>
+    <button type="button" id="share-pdf">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 12v9h16v-9"/></svg>
+      Kongsi PDF
+    </button>
+  </div>
+  <p id="notice" role="status" aria-live="polite">Simpan nombor ini untuk semakan status. PDF hanya mengandungi nombor rujukan, waktu penerimaan dan panduan semakan.</p>
+  <a id="download" hidden download="MERU-Connect-{{ reference_number }}.pdf" href="data:application/pdf;base64,{{ pdf }}">Muat turun PDF</a>
+  <footer>
+    <a href="/aduan/status?ref={{ reference_number }}">Semak status aduan</a>
+    <a href="/">Laman utama</a>
+  </footer>
+</section>
+<script nonce="{{ request.state.nonce }}">
+(() => {
+  const el = id => document.getElementById(id);
+  const ref = el('ref'), notice = el('notice'), download = el('download');
+  el('copy-ref').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(ref.textContent);
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(ref);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      let copied = false;
+      try { copied = document.execCommand('copy'); } catch {}
+      if (!copied) {
+        notice.textContent = 'Nombor telah dipilih. Tekan Salin atau Ctrl+C untuk menyalinnya.';
+        return;
+      }
+      selection.removeAllRanges();
+    }
+    notice.textContent = 'Nombor rujukan berjaya disalin.';
+  };
+  el('share-pdf').onclick = async () => {
+    try {
+      const bytes = Uint8Array.from(atob(download.href.split(',')[1]), c => c.charCodeAt(0));
+      const file = new File([bytes], download.download, {type:'application/pdf'});
+      if (navigator.share && navigator.canShare?.({files:[file]})) {
+        await navigator.share({files:[file], title:'Pengesahan aduan MERU Connect'});
+        notice.textContent = 'Pilih Kongsi PDF untuk berkongsi semula.';
+        return;
+      }
+    } catch (error) {
+      if (error.name === 'AbortError') {
+        notice.textContent = 'Perkongsian dibatalkan.';
+        return;
+      }
+    }
+    notice.textContent = 'Perkongsian terus tidak tersedia. Buka fail PDF yang dimuat turun untuk berkongsi.';
+    download.hidden = false;
+    download.click();
+  };
+})();
+</script>
 {% endblock %}
