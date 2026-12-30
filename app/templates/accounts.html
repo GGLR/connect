@@ -1,0 +1,58 @@
+{% macro csrf() %}<input type="hidden" name="csrf" value="{{ request.state.csrf }}">{% endmacro %}
+{% macro options(current) %}
+<select name="access" aria-label="Tahap akses">{% for key,caption in roles.items() %}<option value="{{ key }}" {% if current==key %}selected{% endif %}>{{ caption }}</option>{% endfor %}</select>
+{% endmacro %}
+{% if accounts_page=='activate' %}
+<section class="login">
+<small>MERU CONNECT · JEMPUTAN ADMIN</small>
+<h1>Aktifkan akaun</h1>
+<p>Pilih kata laluan sendiri. Kemudian imbas kod QR dengan aplikasi pengesah untuk mengaktifkan 2FA.</p>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+<form method="post" action="/admin/aktif">{{ csrf() }}
+<label>E-mel jemputan<input type="email" name="email" required autocomplete="username" maxlength="254"></label>
+<label>Kod jemputan<input type="password" name="code" required autocomplete="off" maxlength="96"></label>
+<label>Kata laluan baharu (minimum 14 aksara)<input type="password" name="password" required minlength="14" maxlength="256" autocomplete="new-password"></label>
+{% include "challenge.html" %}
+<button>Teruskan ke 2FA</button>
+</form><a href="/admin/login">Sudah aktif? Log masuk</a></section>
+{% else %}
+<style>
+.teamform{display:flex;align-items:end;gap:12px;flex-wrap:wrap}
+.teamform label{flex:1 1 210px;margin:0}.teamform :is(input,select){width:100%;margin:5px 0 0}
+.staffline{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;padding:18px 0;border-top:1px solid #e2e8f0}
+.staffline form{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.staffline select{width:auto}
+.staffline button,.staffline select{margin:0;padding:9px 12px}.staffline button{background:#24455b}
+.staffline button.off{background:#99391d}.invite{border-left:5px solid #008565}
+.invite code{user-select:all;display:block;padding:12px;background:#eff6fa;font-size:16px;overflow-wrap:anywhere}
+</style>
+<small>SUPER ADMIN · {{ user.email }}</small>
+<h1>Pengurusan admin</h1>
+{% if error %}<section role="alert">{{ error }}</section>{% endif %}
+{% if code and account %}
+<section class="invite" role="status"><h2>Jemputan untuk {{ account.email }}</h2>
+<p>Hantar pautan dan kod ini secara peribadi kepada penerima. Kod hanya dipaparkan sekali dan sah selama 24 jam. Tiada e-mel automatik dihantar.</p>
+<code>{{ request.url_for('activate_form').replace(scheme='https') }}</code><br><code id="invite-code">{{ code }}</code>
+<p>Penerima perlu memilih kata laluan dan mengaktifkan 2FA. Jika proses terhenti selepas menetapkan kata laluan, log masuk semula dengan kod jemputan untuk melengkapkan 2FA.</p>
+<a href="/admin/akaun">Tutup kod</a></section>
+{% endif %}
+<section><h2>Jemput admin baharu</h2>
+<p>Kedua-dua tahap akses boleh melihat butiran aduan, gambar dan PDF termasuk maklumat pengadu. Pilih <b>Urus aduan</b> untuk membenarkan perubahan status, catatan dan penghantaran semula notifikasi.</p>
+<form class="teamform" action="/admin/akaun" method="post">{{ csrf() }}
+<label>E-mel admin<input name="email" type="email" autocomplete="off" required maxlength="254" placeholder="nama@contoh.my"></label>
+<label>Tahap akses{{ options('case_reader') }}</label>
+<button name="action" value="invite">Jana jemputan</button></form></section>
+<section><h2>Admin aduan ({{ staff|length }})</h2>
+<p>Menukar akses atau menyahaktifkan akaun akan menamatkan sesi pengguna tersebut.</p>
+{% for member in staff %}
+<div class="staffline"><div><b>{{ member.email }}</b><br><small>{{ 'Tidak aktif' if not member.is_active else 'Dijemput' if member.password_hash.startswith('invite:') else 'Aktif' if member.id in enrolled else 'Menunggu 2FA' }} · {{ roles[member.role] }}</small><br><a href="/admin/akaun?history={{ member.id }}#log">Sejarah tindakan</a></div>
+<form method="post" action="/admin/akaun">{{ csrf() }}<input type="hidden" name="target" value="{{ member.id }}">
+{% if member.is_active %}{{ options(member.role) }}<button name="action" value="access">Simpan akses</button>
+{% if member.password_hash.startswith('invite:') %}<button name="action" value="renew">Jana kod baharu</button>{% endif %}
+<button class="off" name="action" value="disable">Nyahaktifkan</button>
+{% else %}<button name="action" value="enable">Aktifkan semula</button>{% endif %}
+</form></div>
+{% else %}<p>Belum ada admin tambahan.</p>{% endfor %}</section>
+{% if account %}<section id="log"><h2>Sejarah tindakan · {{ account.email }}</h2><small>Sehingga 50 tindakan terkini</small>
+{% for event in events %}<div class="staffline"><span>{{ event.action }}{% if event.actor==user.id %} · Super Admin{% endif %}</span><small>{{ event.created_at|mytime }}</small></div>{% else %}<p>Belum ada tindakan.</p>{% endfor %}
+</section>{% endif %}
+{% endif %}

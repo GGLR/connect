@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.api import activities, admin, complaints, jkp, pages
+from app.api import accounts, activities, admin, complaints, jkp, pages
 from app.core.config import settings
 from app.services.intake import BROWSER_COOKIE, browser_cookie
 
@@ -16,6 +16,7 @@ app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, title="MERU Conne
 
 app.include_router(pages.router)
 app.include_router(admin.router)
+app.include_router(accounts.router)
 app.include_router(activities.router)
 app.include_router(jkp.router)
 app.include_router(complaints.router)

@@ -37,6 +37,9 @@ from app.services.intake import CATEGORIES, STATES, limit, notify
 router = APIRouter(prefix="/admin")
 templates = Jinja2Templates(directory="app/templates")
 COOKIE = "__Host-meru-mfa"
+STAFF = {"case_reader": "Baca sahaja", "case_editor": "Urus aduan"}
+PORTAL_ROLES = ("admin", *STAFF)
+RETURN_ACCOUNTS = "__Host-meru-accounts"
 
 
 def stamp(dt):
@@ -84,7 +87,7 @@ async def admin(request: Request, db=Depends(get_db)):
                 AdminSession.digest == digest("mfa:" + token),
                 AdminSession.expires > func.now(),
                 AdminSession.last_seen > datetime.now(UTC) - timedelta(minutes=15),
-                User.role == "admin",
+                User.role.in_(PORTAL_ROLES),
                 User.is_active.is_(True),
             )
         )
@@ -94,7 +97,23 @@ async def admin(request: Request, db=Depends(get_db)):
                 raise HTTPException(303, headers={"Location": "/admin/login"})
             session.last_seen = datetime.now(UTC)
             await db.commit()
+            if user.role in STAFF:
+                path = request.scope["route"].path
+                allowed = path in {"/admin", "/admin/dashboard", "/admin/logout"} or (
+                    path.startswith("/admin/aduan/")
+                    and (request.method == "GET" or user.role == "case_editor")
+                )
+                if not allowed:
+                    raise HTTPException(403, "Akses terhad kepada aduan.")
             return user
+    if request.url.path == "/admin/akaun" and request.method == "GET":
+        response = RedirectResponse("/admin/login", 303)
+        response.set_cookie(
+            RETURN_ACCOUNTS, "1", max_age=600, secure=True, httponly=True, samesite="lax"
+        )
+        raise HTTPException(
+            303, headers={"Location": "/admin/login", "Set-Cookie": response.headers["set-cookie"]}
+        )
     raise HTTPException(303, headers={"Location": "/admin/login"})
 
 
@@ -116,9 +135,13 @@ async def signin(
         raise HTTPException(422)
     user = await db.scalar(
         select(User).where(
-            User.email == email.strip().lower(), User.role == "admin", User.is_active.is_(True)
+            User.email == email.strip().lower(),
+            User.role.in_(PORTAL_ROLES),
+            User.is_active.is_(True),
         )
     )
+    if user and user.password_hash.startswith("invite:"):
+        user = None
     if not user or not await run_in_threadpool(verify_password, password, user.password_hash):
         if not user:
             await run_in_threadpool(hash_password, password)
@@ -171,7 +194,7 @@ async def pending_account(request, db, lock=False):
     ):
         raise invalid
     user = await db.get(User, int(uid), populate_existing=True)
-    if not user or not user.is_active or user.role != "admin":
+    if not user or not user.is_active or user.role not in PORTAL_ROLES:
         raise invalid
     stmt = (
         select(AdminFactor)
@@ -278,6 +301,9 @@ async def verify_factor(request: Request, code: str = Form(..., max_length=96), 
         if codes
         else RedirectResponse("/admin/dashboard", 303)
     )
+    if not codes and user.role == "admin" and request.cookies.get(RETURN_ACCOUNTS) == "1":
+        res = RedirectResponse("/admin/akaun", 303)
+    res.delete_cookie(RETURN_ACCOUNTS, secure=True, httponly=True)
     res.delete_cookie(PENDING, secure=True, httponly=True, samesite="strict")
     res.set_cookie(COOKIE, token, secure=True, httponly=True, samesite="lax", max_age=28800)
     return res
