@@ -24,6 +24,7 @@ from app.models.portal import (
     Photo,
     SecurityEvent,
     SecurityPreference,
+    VolunteerLetter,
     VolunteerRequest,
 )
 from app.models.rate_limit import RateLimit
@@ -341,8 +342,36 @@ async def volunteers(request: Request, user=Depends(admin), db=Depends(get_db)):
     items = (
         await db.scalars(select(VolunteerRequest).order_by(VolunteerRequest.id.desc()).limit(100))
     ).all()
+    letters = {}
+    if items:
+        rows = await db.execute(
+            select(VolunteerLetter.request_id, VolunteerLetter.position)
+            .where(VolunteerLetter.request_id.in_([v.id for v in items]))
+            .order_by(VolunteerLetter.position)
+        )
+        for vid, slot in rows:
+            letters.setdefault(vid, []).append(slot)
     await audit(db, "Lihat sukarelawan", user.id)
-    return view(request, user=user, items=items)
+    return view(request, user=user, items=items, letters=letters)
+
+
+@router.get("/sukarelawan/{vid}/surat/{slot}")
+async def volunteer_letter(vid: int, slot: int, user=Depends(admin), db=Depends(get_db)):
+    if not (1 <= slot <= 4 and 1 <= vid <= 2147483647):
+        raise HTTPException(404)
+    letter = await db.get(VolunteerLetter, (vid, slot))
+    if not letter:
+        raise HTTPException(404)
+    data = letter.data
+    await audit(db, "Lihat surat KRT", user.id, vid)
+    return Response(
+        data,
+        media_type="image/jpeg",
+        headers={
+            "Content-Disposition": f'inline; filename="surat-krt-{slot}.jpg"',
+            "Cross-Origin-Resource-Policy": "same-origin",
+        },
+    )
 
 
 async def case_record(db, cid):

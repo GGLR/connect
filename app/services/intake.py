@@ -17,7 +17,7 @@ from starlette.concurrency import run_in_threadpool
 from app.core.config import settings
 from app.core.rate_limit import check_rate_limit
 from app.models.complaint import Complaint, ComplaintCategory
-from app.models.portal import Alert, ExtraPhoto, Photo
+from app.models.portal import Alert, ExtraPhoto, Photo, VolunteerLetter, VolunteerRequest
 from app.models.rate_limit import RateLimit
 from app.services.guard import alert_admin, audit, clean, record
 
@@ -73,29 +73,31 @@ def _client_ip(request):
     return ip
 
 
-def _phone_key(phone):
+def _phone_key(phone, scope="submit"):
     # Canonicalise Malaysian dialling prefixes for the quota only.
     digits = phone.removeprefix("+").removeprefix("00")
     if digits.startswith("60"):
         digits = "60" + digits[2:].removeprefix("0")
     elif digits.startswith("0"):
         digits = "60" + digits[1:]
-    return _digest("submit-phone:" + digits)
+    return _digest(scope + "-phone:" + digits)
 
 
-async def reserve_submission(db, request, phone, key_hash, payload_hash):
-    # All three counters commit with the complaint, never on a rejected request.
+async def reserve_submission(db, request, phone, key_hash, payload_hash, model=Complaint):
+    scope = "volunteer" if model is VolunteerRequest else "submit"
+    label = "permohonan" if model is VolunteerRequest else "aduan"
+    # All three counters commit with the submission, never on a rejected request.
     quotas = {
-        _digest("submit-ip:" + _client_ip(request)): 100,
-        _digest("submit-browser:" + request.state.intake_cookie): 2,
-        _phone_key(phone): 2,
+        _digest(scope + "-ip:" + _client_ip(request)): 100,
+        _digest(scope + "-browser:" + request.state.intake_cookie): 2,
+        _phone_key(phone, scope): 2,
     }
     if db.get_bind().dialect.name == "postgresql":
         # A stable order avoids deadlocks between overlapping sets of keys.
         for lock_id in sorted({int(key[:15], 16) for key in quotas}):
             await db.execute(select(func.pg_advisory_xact_lock(lock_id)))
         if key_hash:
-            previous = await existing_submission(db, key_hash, payload_hash)
+            previous = await existing_submission(db, key_hash, payload_hash, model)
             if previous:
                 return previous
     now = datetime.now(UTC)
@@ -111,12 +113,12 @@ async def reserve_submission(db, request, phone, key_hash, payload_hash):
     blocked = [times[key][cap - 1] for key, cap in quotas.items() if len(times[key]) >= cap]
     if blocked:
         wait = max(1, math.ceil((max(blocked) - cutoff).total_seconds()))
-        block_key = _digest("block-submit:" + _client_ip(request))
+        block_key = _digest("block-" + scope + ":" + _client_ip(request))
         if await check_rate_limit(db, block_key, 1, SUBMISSION_WINDOW):
-            await audit(db, "Disekat · submit")
+            await audit(db, "Disekat · " + scope)
         raise HTTPException(
             429,
-            f"Had penghantaran aduan telah dicapai. Cuba lagi dalam {math.ceil(wait / 60)} minit.",
+            f"Had penghantaran {label} telah dicapai. Cuba lagi dalam {math.ceil(wait / 60)} minit.",
             headers={"Retry-After": str(wait)},
         )
     if secrets.randbelow(32) == 0:
@@ -228,13 +230,32 @@ async def checked_photo(db, data):
         raise
 
 
-async def existing_submission(db, key_hash, payload_hash):
-    row = await db.scalar(select(Complaint).where(Complaint.submission_hash == key_hash))
+async def existing_submission(db, key_hash, payload_hash, model=Complaint):
+    row = await db.scalar(select(model).where(model.submission_hash == key_hash))
     if row and row.payload_hash != payload_hash:
+        if model is VolunteerRequest:
+            raise HTTPException(
+                409, "Permohonan asal telah diterima. Buka borang baharu untuk permohonan lain."
+            )
         raise HTTPException(
             409, "Aduan asal sudah direkodkan. Semak status sebelum membuat aduan baharu."
         )
     return row
+
+
+async def read_photos(photos):
+    files = [f for f in photos or [] if f.filename]
+    if len(files) > 4:
+        raise HTTPException(422, "Maksimum empat gambar setiap penghantaran.")
+    raw = []
+    remaining = 4_000_000
+    for upload in files:
+        chunk = await upload.read(remaining + 1)
+        remaining -= len(chunk)
+        if remaining < 0:
+            raise HTTPException(413, "Jumlah saiz gambar melebihi 4 MB.")
+        raw.append(chunk)
+    return raw
 
 
 async def save(
@@ -252,17 +273,7 @@ async def save(
 ):
     if db is None:
         raise HTTPException(503, "Pangkalan data belum tersedia.")
-    files = [f for f in photos or [] if f.filename]
-    if len(files) > 4:
-        raise HTTPException(422, "Maksimum empat gambar setiap aduan.")
-    raw = []
-    remaining = 4_000_000
-    for upload in files:
-        chunk = await upload.read(remaining + 1)
-        remaining -= len(chunk)
-        if remaining < 0:
-            raise HTTPException(413, "Jumlah saiz gambar melebihi 4 MB.")
-        raw.append(chunk)
+    raw = await read_photos(photos)
     hashes = [hashlib.sha256(data).hexdigest() for data in raw]
     key_hash = payload_hash = None
     if submission_key:
@@ -335,3 +346,32 @@ async def save(
     db.expunge(c)
     await notify(db, c.id)
     return c
+
+
+async def save_volunteer(db, request, submission_key, fields, photos):
+    raw = await read_photos(photos)
+    key = hashlib.sha256(submission_key.encode()).hexdigest()
+    payload = hashlib.sha256(
+        json.dumps(
+            [fields, [hashlib.sha256(data).hexdigest() for data in raw]], sort_keys=True
+        ).encode()
+    ).hexdigest()
+    if await existing_submission(db, key, payload, VolunteerRequest):
+        return
+    images = [await checked_photo(db, data) for data in raw]
+    if await reserve_submission(db, request, fields["phone"], key, payload, VolunteerRequest):
+        return
+    item = VolunteerRequest(**fields, submission_hash=key, payload_hash=payload)
+    db.add(item)
+    try:
+        await db.flush()
+    except IntegrityError:
+        await db.rollback()
+        if await existing_submission(db, key, payload, VolunteerRequest):
+            return
+        raise
+    for i, data in enumerate(images, 1):
+        db.add(VolunteerLetter(request_id=item.id, position=i, data=data))
+    if images:
+        record(db, "Surat permohonan KRT", None, item.id)
+    await db.commit()

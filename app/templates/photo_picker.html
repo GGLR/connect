@@ -1,12 +1,13 @@
 <section id="photos" aria-labelledby="photo-title">
-  <div class="photo-line"><strong id="photo-title">Gambar aduan <small>(pilihan)</small></strong><span id="photo-count">0 / 4</span></div>
+  <div class="photo-line"><strong id="photo-title">{{ 'Surat Permohonan daripada KRT' if volunteer else 'Gambar aduan' }} <small>(pilihan)</small></strong><span id="photo-count">0 / 4</span></div>
+  {% if volunteer %}<p>Muat naik sehingga 4 gambar surat yang jelas, satu gambar bagi setiap halaman. Hanya pentadbir boleh melihatnya. Elakkan maklumat peribadi yang tidak diperlukan.</p>{% endif %}
   <p>JPEG, PNG atau WebP sehingga 25 MB setiap gambar. Pilih serentak atau satu demi satu.</p>
   <div id="photo-list"></div>
   <input type="file" id="pick" multiple accept="image/jpeg,image/png,image/webp" hidden>
   <button id="add-photo" type="button">＋ Tambah gambar</button>
   <p id="photo-total" role="status">Gambar dioptimumkan pada peranti anda sebelum dihantar.</p>
   <div id="photo-error" role="alert" hidden>
-    <span></span> <a href="https://squoosh.app/" target="_blank" rel="noopener noreferrer">Kecilkan gambar di Squoosh ↗</a>
+    <span></span> {% if not volunteer %}<a href="https://squoosh.app/" target="_blank" rel="noopener noreferrer">Kecilkan gambar di Squoosh ↗</a>{% endif %}
   </div>
   <template id="photo-card">
     <div class="photo-card">

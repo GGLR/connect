@@ -24,7 +24,9 @@ main{width:min(1100px,92vw);margin:40px auto}section,.stat{background:white;bord
 <small>Pengesahan dua faktor (2FA) diperlukan selepas kata laluan disahkan.</small></section>
 {% elif items is defined %}
 <h1>Permohonan sukarelawan</h1><small>100 permohonan terkini</small>
-{% for v in items %}<section><h2>{{ v.activity_type }} · {{ v.activity_date }}</h2><p>{{ v.location }} · {{ v.volunteers_needed }} orang</p><p>{{ v.description }}</p>{{ v.name }} · {{ v.phone }}<br><small>{{ v.created_at|mytime }}</small></section>{% else %}<section>Belum ada permohonan.</section>{% endfor %}
+{% for v in items %}<section><h2>{{ v.activity_type }} · {{ v.activity_date }}</h2><p>{{ v.location }} · {{ v.volunteers_needed }} orang</p><p>{{ v.description }}</p><b>{{ 'Nama KRT' if v.submission_hash else 'Nama pemohon' }}</b> · {{ v.name }}<br>{{ v.phone }}<br>
+{% if letters.get(v.id) %}<p>Surat Permohonan daripada KRT</p>
+<div class="flex">{% for slot in letters[v.id] %}<a href="/admin/sukarelawan/{{ v.id }}/surat/{{ slot }}" target="_blank" rel="noopener noreferrer">Lihat gambar {{ slot }} ↗</a>{% endfor %}</div>{% endif %}<small>{{ v.created_at|mytime }}</small></section>{% else %}<section>Belum ada permohonan.</section>{% endfor %}
 {% elif c %}
 {% include "report_actions.html" %}<div class="cols"><div><section><small>{{ c.reference_number }} · {{ c.created_at|mytime }}</small>
 <h1>{{ categories.get(c.category.name,'Lain-lain') if c.category else 'Lain-lain' }}</h1><p class="badge">{{ states.get(c.status,c.status) }}</p><h2>{{ c.location }}</h2><article>{{ c.description }}</article><hr>{{ c.name }} · {{ c.phone }}

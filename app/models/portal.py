@@ -32,6 +32,8 @@ class Photo(Base):
 
 class VolunteerRequest(Base):
     __tablename__ = "volunteer_requests"
+    submission_hash: Mapped[str | None] = mapped_column(unique=True)
+    payload_hash: Mapped[str | None]
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str]
     phone: Mapped[str]
@@ -81,3 +83,13 @@ class AdminFactor(Base):
     challenge_hash: Mapped[str | None] = mapped_column(unique=True)
     challenge_expires: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     pending_seed: Mapped[str | None]
+
+
+class VolunteerLetter(Base):
+    __tablename__ = "volunteer_letters"
+    __table_args__ = (CheckConstraint("position BETWEEN 1 AND 4", name="volunteer_letter_slot"),)
+    request_id: Mapped[int] = mapped_column(
+        ForeignKey("volunteer_requests.id", ondelete="CASCADE"), primary_key=True
+    )
+    position: Mapped[int] = mapped_column(primary_key=True)
+    data: Mapped[bytes]

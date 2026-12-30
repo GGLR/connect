@@ -10,9 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
 from app.models.complaint import Complaint, ComplaintCategory
-from app.models.portal import VolunteerRequest
 from app.services.guard import challenge, clean
-from app.services.intake import CATEGORIES, STATES, limit, normalize, save
+from app.services.intake import CATEGORIES, STATES, limit, normalize, save, save_volunteer
 
 router = APIRouter()
 templates = Jinja2Templates(directory="app/templates")
@@ -121,12 +120,18 @@ async def status(
 
 @router.get("/sukarelawan/permohonan", response_class=HTMLResponse)
 async def volunteer_form(request: Request):
-    return templates.TemplateResponse(request, "volunteer_form.html", {"request": request})
+    return templates.TemplateResponse(
+        request,
+        "volunteer_form.html",
+        {"request": request, "submission_key": secrets.token_hex(32)},
+    )
 
 
 @router.post("/sukarelawan/permohonan")
 async def submit_volunteer_html(
     request: Request,
+    submission_key: str = Form(..., pattern=r"^[a-f0-9]{64}$"),
+    photo: list[UploadFile] | None = None,
     name: str = Form(...),
     phone: str = Form(...),
     location: str = Form(...),
@@ -141,7 +146,8 @@ async def submit_volunteer_html(
     if honeypot:
         return RedirectResponse(url="/", status_code=303)
 
-    await limit(db, request, "volunteer", 5, 3600)
+    if db is None:
+        raise HTTPException(503, "Pangkalan data belum tersedia.")
     await challenge(request)
     phone = normalize(phone)
     try:
@@ -160,19 +166,22 @@ async def submit_volunteer_html(
         raise HTTPException(422, "Semak butiran permohonan.")
     if consent != "true":
         raise HTTPException(422, "Persetujuan diperlukan.")
-    db.add(
-        VolunteerRequest(
-            **{
-                "name": name,
-                "phone": phone,
-                "location": location,
-                "activity_type": activity_type,
-                "activity_date": activity_date,
-                "volunteers_needed": volunteers_needed,
-                "description": description,
-                "consent": consent == "true",
-            }
-        )
+    await save_volunteer(
+        db,
+        request,
+        submission_key,
+        {
+            "name": name,
+            "phone": phone,
+            "location": location,
+            "activity_type": activity_type,
+            "activity_date": activity_date,
+            "volunteers_needed": volunteers_needed,
+            "description": description,
+            "consent": consent == "true",
+        },
+        photo,
     )
-    await db.commit()
+    if request.headers.get("accept") == "application/json":
+        return JSONResponse({"accepted": True})
     return RedirectResponse(url="/", status_code=303)

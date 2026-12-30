@@ -50,7 +50,7 @@ function complaintPhotos(send) {
       (before > after ? ' · Jimat ' + Math.round(100*(1-after/before)) + '%' : '') :
       'Gambar dioptimumkan pada peranti anda sebelum dihantar.';
     error.hidden = !failed;
-    error.querySelector('span').textContent = failed ? 'Tukar atau buang gambar yang gagal sebelum menghantar aduan.' : '';
+    error.querySelector('span').textContent = failed ? 'Tukar atau buang gambar yang gagal sebelum meneruskan.' : '';
   }
   async function optimise(file) {
     if (file.size > 25000000) throw Error('Saiz melebihi 25 MB.');
@@ -122,7 +122,7 @@ function complaintPhotos(send) {
   };
   return data => {
     if (busy || items.some(x=>!x.blob)) return false;
-    items.forEach((item,i) => data.append('photo', item.blob, 'aduan-' + (i+1) + '.jpg'));
+    items.forEach((item,i) => data.append('photo', item.blob, (send.form.id === 'volunteer' ? 'surat-krt-' : 'aduan-') + (i+1) + '.jpg'));
     return true;
   };
 }

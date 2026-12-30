@@ -53,7 +53,7 @@ async def private_pages(request, call_next):
     if not re.fullmatch("[0-9]{1,10}", length) or int(length) > 4300000:
         response = JSONResponse({"detail": "Fail terlalu besar."}, 413)
     else:
-        intake = request.url.path in {"/aduan/baru", "/api/complaints/"}
+        intake = request.url.path in {"/aduan/baru", "/api/complaints/", "/sukarelawan/permohonan"}
         if intake:
             request.state.intake_cookie = browser_cookie(request)
         response = await call_next(request)

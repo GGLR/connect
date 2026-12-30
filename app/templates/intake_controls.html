@@ -1,0 +1,161 @@
+    {% include "photo_picker.html" %}
+    {% include "challenge.html" %}
+    <button id="send" disabled type="submit" class="w-full py-3 bg-slate-800 text-white font-semibold rounded-lg hover:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-500">
+      <span id="spinner" aria-hidden="true"></span><span id="send-label">{{ 'Hantar Permohonan' if volunteer else 'Hantar Aduan' }}</span>
+    </button>
+  </form>
+  <p id="progress" role="status" aria-live="polite" class="text-sm text-center mt-1"></p>
+  {% if volunteer %}<a id="receipt" href="/" hidden>Kembali ke laman utama</a>{% else %}<a id="receipt" hidden>Semak pengesahan aduan</a>{% endif %}
+</div>
+<style>
+  :is(#complaint,#volunteer) .field-error {color:#b91c1c;font-size:.875rem;font-weight:500;line-height:1.4}
+  :is(#complaint,#volunteer) .field-error:not(:empty) {margin-top:.35rem}
+  :is(#complaint,#volunteer) [aria-invalid="true"] {border-color:#b91c1c;outline:1px solid #b91c1c;outline-offset:1px}
+  :is(#complaint,#volunteer) [aria-invalid="true"]:focus {outline-width:2px}
+  :is(#complaint,#volunteer) #consent[aria-invalid="true"] + label {color:#991b1b}
+  #send:disabled {cursor:wait;background:#475569}
+  #send[aria-busy=true] #spinner {display:inline-block;width:1.1em;height:1.1em;margin-right:.6em;vertical-align:-.18em;border:2px solid #ffffff66;border-top-color:white;border-radius:50%;animation:meru-spin .75s linear infinite}
+  @keyframes meru-spin {to{transform:rotate(360deg)}}
+  @media(prefers-reduced-motion:reduce){ #send[aria-busy=true] #spinner{animation:none}}
+  #send.success {background:#047857;cursor:default}
+  #progress {padding:.65rem;overflow-wrap:anywhere}
+  #progress.error {color:#991b1b;background:#fef2f2;border-radius:.5rem}
+  #receipt {text-decoration:underline;color:#334155}
+</style>
+<script src="/static/complaint-photos.js"></script>
+<script nonce="{{ request.state.nonce }}">
+(() => {
+  const el = id => document.getElementById(id);
+  const form = el('complaint') || el('volunteer'), button = el('send'), label = el('send-label');
+  const status = el('progress'), receipt = el('receipt');
+  if (typeof complaintPhotos !== "function") {
+    status.textContent = "Borang belum dimuatkan sepenuhnya. Muat semula halaman.";
+    return;
+  }
+  const appendPhotos = complaintPhotos(button);
+  const isKrt = form.id === 'volunteer';
+  const submitLabel = label.textContent;
+  const requiredMessages = isKrt ? {
+    name: 'Sila masukkan nama KRT.',
+    phone: 'Sila masukkan nombor telefon untuk dihubungi.',
+    location: 'Sila masukkan lokasi aktiviti.',
+    activity_type: 'Sila pilih jenis aktiviti.',
+    activity_date: 'Sila pilih tarikh cadangan yang sah.',
+    volunteers_needed: 'Sila masukkan bilangan sukarelawan yang diperlukan.',
+    description: 'Sila terangkan aktiviti dan keperluan sukarelawan.',
+    consent: 'Sila tandakan kotak persetujuan sebelum menghantar permohonan.'
+  } : {
+    category: 'Sila pilih kategori aduan.',
+    location: 'Sila masukkan lokasi masalah, contohnya nama jalan atau mercu tanda.',
+    description: 'Sila terangkan masalah yang berlaku.',
+    name: 'Sila masukkan nama anda.',
+    phone: 'Sila masukkan nombor telefon anda.',
+    consent: 'Sila tandakan kotak persetujuan sebelum menghantar aduan.'
+  };
+  const fields = Object.keys(requiredMessages).map(name => form.elements.namedItem(name));
+  function validate(field) {
+    const value = field.value.trim();
+    let message = '';
+    if (field.type === 'checkbox' ? !field.checked : !value) {
+      message = requiredMessages[field.name];
+    } else if (field.name === 'volunteers_needed' && (!/^[0-9]{1,2}$/.test(value) || +value < 1 || +value > 50)) {
+      message = 'Masukkan bilangan antara 1 hingga 50 orang.';
+    } else if (field.name === 'activity_date' && !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value)) {
+      message = 'Sila pilih tarikh yang sah.';
+    } else if (field.name === 'phone') {
+      const number = value.replace(/[ ()-]/g, '');
+      const digits = number.replace(/^\+/, '');
+      if (!/^\+?[0-9]+$/.test(number)) {
+        message = 'Sila masukkan nombor telefon yang sah, contohnya 0123456789.';
+      } else if (digits.length < 8) {
+        message = 'Nombor telefon mesti mengandungi sekurang-kurangnya 8 digit.';
+      } else if (digits.length > 15) {
+        message = 'Nombor telefon tidak boleh melebihi 15 digit.';
+      }
+    } else if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(field.value)) {
+      message = 'Sila buang aksara yang tidak sah.';
+    }
+    const error = el('error-' + field.name);
+    if (error.textContent !== message) error.textContent = message;
+    if (message) field.setAttribute('aria-invalid', 'true');
+    else field.removeAttribute('aria-invalid');
+    return !message;
+  }
+  for (const field of fields) {
+    field.addEventListener('blur', () => validate(field));
+    field.addEventListener('change', () => validate(field));
+    field.addEventListener('input', () => {
+      if (field.hasAttribute('aria-invalid') || field.name === 'phone') validate(field);
+    });
+  }
+  form.noValidate = true;
+  button.disabled = false;
+  function fail(message) {
+    button.removeAttribute('aria-busy');
+    button.disabled = false;
+    form.inert = false;
+    label.textContent = submitLabel;
+    status.classList.add('error');
+    status.textContent = message;
+  }
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (button.disabled) return;
+    const invalid = fields.filter(field => !validate(field));
+    if (invalid.length) {
+      status.textContent = '';
+      status.classList.remove('error');
+      invalid[0].focus();
+      return;
+    }
+    const data = new FormData(form);
+    if (!appendPhotos(data)) return;
+    if (data.has('cf-turnstile-response') && !data.get('cf-turnstile-response')) {
+      fail('Tunggu pengesahan keselamatan selesai, kemudian cuba lagi.');
+      return;
+    }
+    button.disabled = true;
+    button.setAttribute('aria-busy','true');
+    form.inert = true;
+    label.textContent = isKrt ? 'Sedang menghantar permohonan…' : 'Sedang menghantar aduan…';
+    status.classList.remove('error');
+    status.textContent = isKrt ? 'Permohonan anda sedang diproses.' : 'Sila tunggu sementara aduan anda diproses.';
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 45000);
+    try {
+      const res = await fetch(form.action, {
+        method:'POST', body:data, headers:{Accept:'application/json'},
+        signal:controller.signal, redirect:'error'
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok || (isKrt ? result.accepted !== true : !/^MERU[A-F0-9]{24}$/.test(result.reference))) {
+        const reason = res.status === 413 ? 'Jumlah saiz gambar melebihi had penghantaran. Kurangkan bilangan gambar.'
+          : res.status === 403 ? 'Pengesahan keselamatan tamat. Selesaikan pengesahan dan cuba lagi.'
+          : res.status < 500 && typeof result.detail === 'string' ? result.detail
+          : 'Penghantaran belum dapat disahkan. Cuba lagi menggunakan borang ini.';
+        fail(reason);
+        return;
+      }
+      button.removeAttribute('aria-busy');
+      button.classList.add('success');
+      if (isKrt) {
+        label.textContent = '✓ Permohonan berjaya dihantar';
+        status.textContent = 'Permohonan sukarelawan anda telah diterima.';
+        receipt.hidden = false;
+        status.scrollIntoView({block:'nearest'});
+        return;
+      }
+      label.textContent = '✓ Aduan berjaya dihantar';
+      status.textContent = 'Nombor rujukan aduan anda ialah ' + result.reference;
+      receipt.href = '/aduan/terima?ref=' + result.reference;
+      receipt.hidden = false;
+      setTimeout(() => location.replace(receipt.href), 800);
+    } catch {
+      fail('Penghantaran belum dapat disahkan. Semak sambungan dan cuba lagi menggunakan borang ini.');
+    } finally {
+      clearTimeout(timeout);
+      if (!button.disabled && window.turnstile) window.turnstile.reset();
+    }
+  });
+})();
+</script>
