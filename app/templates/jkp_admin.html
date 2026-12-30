@@ -1,4 +1,4 @@
-<div class="flex"><h1>JKP 42B</h1><a href="/jkp-42b">Lihat halaman awam ↗</a></div>
+<div class="flex"><h1>JKP N42B</h1><a href="/jkp-42b">Lihat halaman awam ↗</a></div>
 <section><strong>Facebook · Halim Redzuan</strong><p>{{ "Semakan automatik setiap enam jam. Rekod dipadankan mengikut ID hantaran." if feed_state=="ready" else "Menunggu sambungan Apify." if feed_state=="pending" else "Semakan sedang berjalan." if feed_state=="busy" else "Semakan gagal. Rekod terakhir dikekalkan." }}</p><a href="{{ profile }}" target="_blank" rel="noreferrer">Profil Facebook ↗</a></section>
 <div><section><h2>Rekod diterbitkan · {{ year }}</h2>
 <form class="bar"><input aria-label="Tahun" type="number" name="year" min="2000" max="2100" required value="{{ year }}"><button>Papar</button></form>
@@ -11,7 +11,7 @@
 {% else %}<p>Belum ada catatan diterbitkan untuk tahun ini.</p>{% endif %}
 </section></div>
 <section id="records"><h2>Semua catatan</h2>
-{% for p in posts %}<div class="row"><div><strong>{{ p.title }}</strong><br><small>{{ p.day.strftime('%d/%m/%Y') }} · {{ p.category }}</small></div>
+{% for p in posts %}<div class="row"><div><strong>{{ p.display_title or (p.body|truncate(100)) }}</strong><br><small>{{ p.day.strftime('%d/%m/%Y') }}</small></div>
 <div>Facebook</div><a href="{{ p.source }}" target="_blank" rel="noreferrer">Lihat hantaran ↗</a></div>
 {% else %}Belum ada catatan.{% endfor %}
 <div class="flex">{% if page>1 %}<a href="?year={{ year }}&amp;page={{ page-1 }}#records">← Lebih baharu</a>{% endif %}{% if more %}<a href="?year={{ year }}&amp;page={{ page+1 }}#records">Lebih lama →</a>{% endif %}</div></section>

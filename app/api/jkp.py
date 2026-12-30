@@ -136,7 +136,7 @@ def parse_post(raw):
     )
     title, _, body = message.partition("\n")
     if len(title) > 140:
-        title, body = category, message
+        title, body = "Hantaran Facebook", message
     return Post(
         fb_id=fid,
         posted_at=stamp,
@@ -338,5 +338,5 @@ async def pdf(
     return Response(
         content,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="JKP-42B-{year}-{month:02}.pdf"'},
+        headers={"Content-Disposition": f'attachment; filename="JKP-N42B-{year}-{month:02}.pdf"'},
     )

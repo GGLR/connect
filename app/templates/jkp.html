@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}JKP 42B · MERU Connect{% endblock %}
+{% block title %}JKP N42B · MERU Connect{% endblock %}
 {% block content %}
 <style>
 .jk{color:#16334b;line-height:1.6;overflow-wrap:anywhere}.jk *{box-sizing:border-box}
@@ -14,7 +14,6 @@
 .jk article,.jk .empty{background:white;border:1px solid #dce4ea;border-radius:16px;padding:clamp(16px,3vw,30px);margin:0 0 18px}
 .jk .empty{display:flex;align-items:center;gap:18px}.jk .empty svg{flex:none;width:48px}
 .jk h3{font-weight:750;font-size:21px;margin:9px 0 3px}.jk .muted{color:#50657a;font-size:15px}
-.jk .chip{display:inline-block;background:#fff1de;color:#8f3c0d;font-size:13px;font-weight:700;border-radius:7px;padding:3px 10px;margin-right:12px}
 .jk .links{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-top:15px;font-size:14px}
 .jk button{background:#e8f2ff;color:#154d98;text-decoration:none;border-radius:8px;padding:9px 14px}
 .jk iframe{border:none;margin:20px auto 0;max-width:100%;display:block}
@@ -31,15 +30,15 @@
 <use href="#tree" x="427" y="142"/><use href="#rumah" x="385" y="143"/><use href="#tree" x="185" y="152"/><use href="#rumah" x="100" y="155"/><use href="#rumah" x="202" y="164"/><use href="#tree" x="62" y="185"/><use href="#tree" x="355" y="182"/>
 <path d="M0 250Q70 184 237 217T490 188v62z" fill="#19766e"/><path d="M98 250Q300 179 480 226v24z" fill="#0c5157"/>
 </svg>
-<div class="tag">Meru · Klang</div><h1>JKP 42B</h1>
-<p>Ikuti kerja lapangan dan program khidmat masyarakat di sekitar Meru.</p>
+<div class="tag">Meru · Klang</div><h1>JKP N42B</h1>
+<p>Ikuti kegiatan JKP N42B dan program khidmat masyarakat di sekitar Meru.</p>
 <a href="{{ profile }}" target="_blank" rel="noopener noreferrer">Facebook Halim Redzuan ↗</a>
 </section>
 <h2>Catatan komuniti</h2>
 {% for p in posts %}
 <article>
-<span class="chip">{{ p.category }}</span><time class="muted" datetime="{{ p.day }}">{{ p.day.day }} {{ months[p.day.month-1] }} {{ p.day.year }}</time>
-<h3>{{ p.title }}</h3>
+<time class="muted" datetime="{{ p.day }}">{{ p.day.day }} {{ months[p.day.month-1] }} {{ p.day.year }}</time>
+{% if p.display_title %}<h3>{{ p.display_title }}</h3>{% endif %}
 {% if p.location %}<p class="muted">{{ p.location }}</p>{% endif %}
 <p style="white-space:pre-wrap;margin-top:12px">{{ p.body }}</p>
 <div class="links">
@@ -63,7 +62,7 @@ document.querySelectorAll('.jk button[data-source]').forEach(btn=>btn.onclick=()
  const width=Math.min(500,Math.max(250,card.querySelector('.links').clientWidth));
  const frame=document.createElement('iframe'),source=btn.dataset.source;
  frame.src='https://www.facebook.com/plugins/'+(source.includes('/posts/')?'post':'video')+'.php?href='+encodeURIComponent(source)+'&show_text=true&width='+width;
- frame.title='Facebook · '+card.querySelector('h3').textContent;
+ frame.title='Facebook · '+(card.querySelector('h3') || card.querySelector('time')).textContent;
  frame.width=width;frame.height=620;frame.loading='lazy';frame.referrerPolicy='no-referrer';
  card.append(frame);
  }

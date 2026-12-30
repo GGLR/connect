@@ -4,17 +4,18 @@ from app.services.complaint_report import ORANGE, Report
 
 
 def report(rows, label):
-    pdf = Report("JKP 42B / " + label, True)
-    pdf.set_title("JKP 42B | " + label)
-    pdf.put(17, 44, "Rekod JKP 42B", 22, True)
+    pdf = Report("JKP N42B / " + label, True)
+    pdf.set_title("JKP N42B | " + label)
+    pdf.put(17, 44, "Rekod JKP N42B", 22, True)
     pdf.put(17, 52, f"{label}   /   {len(rows)} catatan diterbitkan", 11, True, ORANGE)
     pdf.set_y(62)
     pdf.heading("Pecahan mengikut kategori")
     for key, count in Counter(r.category for r in rows).most_common():
         pdf.paragraph(f"{key}   ·   {count}", "Kategori")
     for i, row in enumerate(rows, 1):
-        pdf.heading(f"{i:02}   /   {row.day:%d.%m.%Y}     {row.category}", 25)
-        pdf.paragraph(row.title, "Tajuk")
+        pdf.heading(f"{i:02}   /   {row.day:%d.%m.%Y}", 25)
+        if row.display_title:
+            pdf.paragraph(row.display_title, "Tajuk")
         if row.location:
             pdf.paragraph(row.location, "Lokasi")
         pdf.paragraph(row.body, "Catatan")

@@ -25,6 +25,13 @@ class JKPPost(JKPBase):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
+    @property
+    def display_title(self) -> str:
+        # Earlier imports used the inferred category for long untitled posts.
+        if self.body and self.title in (self.category, "Hantaran Facebook"):
+            return ""
+        return self.title
+
 
 class Sync(JKPBase):
     __tablename__ = "jkp_sync"

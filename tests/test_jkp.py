@@ -58,12 +58,16 @@ def test_jkp(tmp_path, monkeypatch):
         assert c.post(home).status_code == 405
         page = c.get(pub)
         assert page.text.count("<article>") == 1 and "<script>dummy" not in page.text
+        assert "JKP N42B" in page.text and "JKP 42B" not in page.text
+        assert 'class="chip"' not in page.text
         assert "22 Feb 2026" in page.text and "data-source=" in page.text
         assert c.get(pub).text.count("<article>") == 1
         monkeypatch.setitem(app.dependency_overrides, admin, lambda: user)
         html = c.get(home + "?year=2026").text
         assert "Sunting" not in html and "Muat turun PDF" in html
-        assert c.get(home + "/laporan.pdf?year=2026").content.startswith(b"%PDF")
+        pdf = c.get(home + "/laporan.pdf?year=2026")
+        assert pdf.content.startswith(b"%PDF")
+        assert "JKP-N42B-" in pdf.headers["content-disposition"]
         assert "www.facebook.com" not in c.get("/aktiviti").headers["content-security-policy"]
 
 
@@ -99,3 +103,30 @@ def test_apify_read_only_without_database(monkeypatch):
             assert page.status_code == 200
             assert page.text.count("Ujian komuniti") == 1
         assert calls == [1]
+
+
+def test_no_automatic_labels_on_long_posts(monkeypatch):
+    from datetime import date
+
+    from app.api import jkp
+
+    async def feed(db):
+        posts = [
+            jkp.Post(
+                day=date(2026, 12, 25),
+                title=label,
+                body="Catatan asal yang panjang. " * 8,
+                category=label,
+                source="https://www.facebook.com/61585932938642/posts/123456",
+            )
+            for label in ("Program komuniti", "Penyelesaian aduan")
+        ]
+        return posts, "ready"
+
+    monkeypatch.setattr(jkp, "feed", feed)
+    monkeypatch.delenv("JKP_DATABASE_URL", raising=False)
+    with TestClient(app, base_url="https://testserver") as c:
+        html = c.get("/jkp-42b").text
+        assert "Program komuniti" not in html and "Penyelesaian aduan" not in html
+        assert html.count("25 Dis 2026") == 2 and "Catatan asal" in html
+        assert html.count("data-source=") == 2
