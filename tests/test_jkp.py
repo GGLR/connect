@@ -58,12 +58,16 @@ def test_jkp(tmp_path, monkeypatch):
         assert c.post(home).status_code == 405
         page = c.get(pub)
         assert page.text.count("<article>") == 1 and "<script>dummy" not in page.text
-        assert "JKP N42B" in page.text and "JKP 42B" not in page.text
+        title = "JKP MBDK N42B MERU"
+        assert f">{title}</a>" in page.text and f"<h1>{title}</h1>" in page.text
+        assert f"Ikuti kegiatan {title} dan program khidmat masyarakat di sekitar Meru." in page.text
+        assert "JKP N42B" not in page.text and "JKP 42B" not in page.text
         assert 'class="chip"' not in page.text
         assert "22 Feb 2026" in page.text and "data-source=" in page.text
         assert c.get(pub).text.count("<article>") == 1
         monkeypatch.setitem(app.dependency_overrides, admin, lambda: user)
         html = c.get(home + "?year=2026").text
+        assert f"<h1>{title}</h1>" in html
         assert "Sunting" not in html and "Muat turun PDF" in html
         pdf = c.get(home + "/laporan.pdf?year=2026")
         assert pdf.content.startswith(b"%PDF")
