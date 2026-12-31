@@ -17,7 +17,13 @@ from app.services import admin_mfa as mfa
 from app.services.guard import audit, challenge
 from app.services.intake import limit
 
-router = APIRouter(prefix="/admin")
+
+async def require_enrollment_open():
+    # Enrollment is closed for all callers, including signed-in owners.
+    raise HTTPException(status_code=404)
+
+
+router = APIRouter(prefix="/admin", dependencies=[Depends(require_enrollment_open)])
 LABELS = {
     "invite": "Jemput admin",
     "renew": "Jana semula jemputan",

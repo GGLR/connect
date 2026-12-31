@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from app.api.accounts import require_enrollment_open
 from app.api.admin import COOKIE, digest
 from app.core.config import settings
 from app.db.base import Base
@@ -51,7 +52,18 @@ class StaffSession(AsyncSession):
         return await super().scalar(statement, *args, **kwargs)
 
 
+def test_enrollment_closed():
+    url = "https://testserver"
+    with TestClient(app, base_url=url, follow_redirects=False) as c:
+        assert c.get("/admin/login").status_code == 200
+        headers = {"origin": url, "x-csrf-token": c.cookies["__Host-csrf"]}
+        for path in ("/admin/akaun", "/admin/aktif"):
+            assert c.get(path).status_code == 404
+            assert c.post(path, headers=headers, data={"action": "invite"}).status_code == 404
+
+
 def test_accounts(tmp_path, monkeypatch):
+    monkeypatch.setitem(app.dependency_overrides, require_enrollment_open, lambda: None)
     engine = create_async_engine("sqlite+aiosqlite:///" + str(tmp_path / "staff.db"))
     factory = async_sessionmaker(engine, class_=StaffSession, expire_on_commit=False)
     monkeypatch.setattr(settings, "ADMIN_TOTP_KEY", Fernet.generate_key().decode())
